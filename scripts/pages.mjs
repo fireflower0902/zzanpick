@@ -21,7 +21,7 @@ for (const f of readdirSync(join(OUT, 'demo'))) if (/^base-[0-9a-f]{10}\.db\.gz$
 // 2) 화면
 const SKIP = /^(admin|concepts|characters|wireframes)|char-(concepts|suits)/; cpSync(R('public'), OUT, { recursive: true, filter: f => !SKIP.test(f.split('/').pop()) });
 cpSync(R('demo'), join(OUT, 'demo'), { recursive: true });
-const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), at = '<script type="module" src="js/main.js"></script>', html = readFileSync(R('public/index.html'), 'utf8'); if (!html.includes(at)) throw new Error('index.html 구조가 바뀌었어요');
+const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), at = '<script type="module" src="js/main.js"></script>', SITE = (process.env.PAGES_URL || 'https://fireflower0902.github.io/zzanpick').replace(/\/+$/, ''), html = readFileSync(R('public/index.html'), 'utf8').replaceAll('{{SITE}}', SITE); if (!html.includes(at)) throw new Error('index.html 구조가 바뀌었어요');
 writeFileSync(join(OUT, 'index.html'), html.replace('<meta name="theme-color"', '<meta name="robots" content="noindex, nofollow">\n  <meta name="theme-color"').replace(at, `<script src="demo/boot.js" data-v="${V}" data-day="${day}"></script>\n  ${at}`)); writeFileSync(join(OUT, '.nojekyll'), '');
 
 // 3) 서버 코드: node: 모듈만 대체 모듈로 바꾼다

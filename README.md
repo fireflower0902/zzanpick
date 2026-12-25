@@ -38,7 +38,7 @@ npm run reset      # DB 삭제 후 재수집
 | `PORT` | 5173 | 고객 서버 포트 |
 | `ADMIN_PORT` | PORT + 1 | 운영자 서버 포트. 0이면 켜지 않음 |
 | `ADMIN_HOST` | 127.0.0.1 | 운영자 서버가 받을 주소. 기본은 이 컴퓨터에서만 |
-| `PUBLIC_URL` | http://localhost:PORT | 운영자 화면의 "고객 화면 열기" 주소 |
+| `PUBLIC_URL` | http://localhost:PORT | 고객 화면 주소. 운영자 화면의 "고객 화면 열기"와 카카오톡 공유 미리보기에 씀 |
 | `CRAWL_INTERVAL_MIN` | 15 | 자동 수집 주기(분), 0이면 끔, 최소 10 |
 | `DATA_GO_KR_KEY` | — | 공공데이터포털 '대한민국 공공서비스(혜택) 정보' 인증키 → 정부혜택 수집 |
 | `DB_PATH` | data/jjanpick.db | SQLite 파일 |

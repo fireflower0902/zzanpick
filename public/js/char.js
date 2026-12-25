@@ -1,5 +1,5 @@
 // 마스코트: 짠이. 맛소금 봉지를 우비처럼 뒤집어쓰고 다니는 사람.
-// 주인공을 바꾸려면 이 파일만 고치면 된다: 다른 파일은 mascot(자세, 크기), mascotFace(표정, 크기)와 NAME만 쓴다 (icon.svg 는 tools/icon.mjs 로 다시 만든다)
+// 주인공을 바꾸려면 이 파일만 고치면 된다: 다른 파일은 mascot(자세, 크기), mascotFace(표정, 크기)와 NAME만 쓴다 (탭 아이콘과 공유 그림은 scripts/brand.mjs, icon.svg 는 tools/icon.mjs 로 다시 만든다)
 export const NAME = '짠이';
 // 검은 외곽선 없이 색 면으로만. 표정과 글자만 진한 색. 봉지는 흰 바탕에서 옅은 회청색, 색 바탕에서는 --bag 으로 흰색
 const K = '#35261F', W = '#fff', SK = '#FFCFA8', R = '#DD4334', JN = '#4A5D8F', BG = 'var(--bag,#E2EBF4)', BS = 'var(--bag2,#C3D3E3)';
