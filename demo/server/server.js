@@ -459,6 +459,8 @@ const PUBLIC_WRITE = /^\/api\/(posts|posts\/\d+\/comments|sori|reports|events|ev
 const checkStopped = req => { const u = currentUser(req), s = u && db.prepare('SELECT stopped_until d, stop_reason r FROM users WHERE id = ?').get(u.id); need(!s?.d || s.d <= today(), 403, `${s?.d > '2030' ? '' : `${s?.d}까지 `}글을 올릴 수 없어요. 이유: ${s?.r || '운영 규칙'}`); };
 const SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
 const ADMIN_SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'" };
+// 공유 미리보기는 전체 주소가 있어야 뜬다. PUBLIC_URL 이 없으면 들어온 주소로 채운다(글자를 제한해 태그가 끼어들지 못하게)
+const siteUrl = req => (process.env.PUBLIC_URL || `http://${/^[\w.:[\]-]+$/.test(req.headers.host || '') ? req.headers.host : 'localhost'}`).replace(/\/+$/, '');
 /** 고객 서버와 운영자 서버가 같은 처리를 쓰되, 서로의 API와 파일은 열리지 않는다 */
 const serve = isAdmin => async (req, res) => {
   const url = new URL(req.url, 'http://x'), safe = isAdmin ? ADMIN_SAFE : SAFE;
@@ -485,6 +487,7 @@ const serve = isAdmin => async (req, res) => {
     let file, buf; // 운영자 서버는 admin/ 을 먼저 찾고, 미리보기에 쓰는 고객 화면 파일은 public/ 에서 읽는다
     for (const dir of isAdmin ? [ADMIN, PUBLIC] : [PUBLIC]) { file = normalize(join(dir, name)); need(file === dir || file.startsWith(dir + sep), 403, 'Forbidden'); try { buf = await readFile(file); break; } catch { /* 다음 폴더 */ } }
     if (!buf) { need(!isAdmin, 404, '없는 주소예요'); file = join(PUBLIC, 'index.html'); buf = await readFile(file); } // SPA fallback
+    if (file === join(PUBLIC, 'index.html')) buf = Buffer.from(buf.toString('utf8').replaceAll('{{SITE}}', siteUrl(req)));
     const type = MIME[extname(file)] || 'application/octet-stream', head = { 'Content-Type': type, 'Cache-Control': file.includes('/vendor/') ? 'public, max-age=2592000' : 'no-cache', ...safe };
     if (buf.length > 1024 && /text|json|svg/.test(type) && /gzip/.test(req.headers['accept-encoding'] || '')) { if (gz.get(file)?.n !== buf.length || !file.includes('/vendor/')) gz.set(file, { n: buf.length, b: gzipSync(buf) }); buf = gz.get(file).b; head['Content-Encoding'] = 'gzip'; head.Vary = 'Accept-Encoding'; }
     res.writeHead(200, head);
