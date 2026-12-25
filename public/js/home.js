@@ -29,11 +29,11 @@ export async function viewHome() {
     api(setQuery('/zone/list', area ? { cheap: 1, sido: area.sido, sigungu: area.sigungu, limit: 3 } : { cheap: 1, limit: 3 })), api('/agenda?days=7'), meta()]);
   if (!['', '#/', '#'].includes(location.hash)) return;
   const left = r.apps.filter(a => !a.done), run = c?.items.filter(x => x.my?.state === 'run') || [], q = ask.items[0];
-  const evs = [...b.closing_soon.slice(0, 2), ...b.quick].filter((e, i, l) => l.findIndex(x => x.id === e.id) === i).slice(0, 4);
+  const evs = [...(b.pinned || []), ...b.closing_soon.slice(0, 2), ...b.quick].filter((e, i, l) => l.findIndex(x => x.id === e.id) === i).slice(0, 4);
   const td = [b.check && me && ['#/box?g=check', '발표 난 응모 확인하기', `${b.check}건`, 'hot'], b.closing && ['#/events?due=today', '오늘 마감하는 응모', `${b.closing}개`, 'hot'], r.apps.length && ['#/apps', left.length ? '앱테크 루틴 챙기기' : '앱테크 루틴 다 챙김', `${r.apps.length - left.length}/${r.apps.length}`], ...run.slice(0, 2).map(x => ['#/spend/challenge', x.name, x.kind === 'budget' ? `${x.my.left}일 남음` : `${x.my.n}/${x.goal}일`]),
     ...ag.items.filter(x => diffDays(x.day, ag.today) <= Math.max(1, ...x.before)).slice(0, 3).map(x => { const n = diffDays(x.day, ag.today); return [x.link, `${x.title}${x.kind === 'use' ? ' 쓰기' : x.kind === 'claim' ? ' 받기' : x.kind === 'fixed' ? ` ${won(x.amount)}` : ''}`, n === 0 ? '오늘' : n === 1 ? '내일' : `${n}일 뒤`, n <= 1 ? 'hot' : '']; }),
     me && !me.has_code && me.points >= 10 && ['#code', '기록 되찾기 코드 받아 두기', '1분'], me && !me.checked_today && ['#checkin', '오늘 출석하기', '+5P']].filter(Boolean);
-  $view.innerHTML = `${headOf(s, pm?.days)}
+  $view.innerHTML = `${h.announce && store.get('ann_off') !== h.announce.id ? `<div class="ann" role="note"><b>공지</b>${h.announce.link ? `<a href="${h.announce.link.startsWith('#/') ? esc(h.announce.link) : safeUrl(h.announce.link)}" ${h.announce.link.startsWith('#/') ? '' : 'target="_blank" rel="noopener"'}>${esc(h.announce.text)}</a>` : `<span>${esc(h.announce.text)}</span>`}<button id="annx" aria-label="공지 닫기">×</button></div>` : ''}${headOf(s, pm?.days)}
     ${td.length ? `<section class="sec" style="border:0;margin-top:0"><h2 style="margin-bottom:2px">오늘 할 것</h2><div class="card td">${td.map(([u, l, n, k]) => `<a href="${u}" ${u === '#checkin' ? 'id="checkin"' : u === '#code' ? 'id="code"' : ''}><b>${esc(l)}</b><i class="num ${k || ''}">${n}</i></a>`).join('')}</div></section>` : ''}
     <section class="sec c-ev" ${td.length ? '' : 'style="border:0;margin-top:0"'}><div class="sec-h"><h2>${tabIcon('events')}지금 응모할 만한 것</h2><a href="#/events">${b.open ? `${b.open}개 모두 보기` : '응모 찾기'}</a></div>
       ${evs.length ? `<div class="card" id="evs">${evs.map(e => eventRow(e, b.today)).join('')}</div>` : '<p class="dim">지금은 새로 응모할 것이 없어요. 원본을 확인한 이벤트만 올려요.</p><button class="btn ghost sm" id="rep">아는 이벤트 제보하기</button>'}</section>
@@ -45,7 +45,8 @@ export async function viewHome() {
       <div class="card">${z.items.map(p => `<a class="pl" href="#/zone?id=${p.id}"><i class="fi">${foodIcon(p.kind || p.cat, 38)}</i><span><strong>${esc(p.name)}</strong><small><em>${esc(p.hit || '')}</em> · ${esc(area ? p.addr.replace(/^\S+\s\S+\s/, '') : `${sidoShort(p.sido)} ${p.sigungu}`)}</small>${whyLine(p)}</span>${tag(p.price)}</a>`).join('')}</div>${area ? '' : '<p class="dim">전국에서 고른 곳이에요. 지도에서 동네를 정하면 우리 동네 순서로 바뀌어요.</p>'}</section>
     <p class="notice">퀴즈·적립은 공개 RSS의 제목과 링크만 모아 원문으로 연결해요.${h.lastCrawl ? ` ${ago(h.lastCrawl)}에 모았어요.` : ''} 식당 정보는 행정안전부 착한가격업소 자료예요.</p>`;
   const again = () => { const y = scrollY; return viewHome().then(() => scrollTo(0, y)); }; const on = (x, fn) => $view.querySelector(x)?.addEventListener('click', fn);
-  on('#z0', () => requireLogin() && closeZero(t, again)); on('#sp', () => requireLogin() && spendSheet(t, again, s.cats));
+  on('#annx', () => { store.set('ann_off', h.announce.id); $view.querySelector('.ann').remove(); });
+  on('#z0', () => requireLogin() && closeZero(t, again)); on('#sp', () => requireLogin() && spendSheet(t, again, s));
   on('#rep', () => requireLogin() && reportEventSheet()); on('#ak', () => requireLogin() && askSheet(again));
   on('#code', ev => { ev.preventDefault(); codeSheet(again); }); const rw = $view.querySelector('#rw'); if (rw) bindRewards(rw, again);
   on('#checkin', ev => { ev.preventDefault(); act(async () => { const x = await api('/me/checkin', { body: {} }); toast(`${x.streak}일째 출석, ${x.earned}P 받았어요`); await loadMe(); again(); })(); });

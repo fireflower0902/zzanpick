@@ -314,6 +314,11 @@ for (const [c, t] of [['grade', 'INTEGER'], ['mid', 'INTEGER'], ['off', 'INTEGER
 db.exec(`CREATE TABLE IF NOT EXISTS place_fixes (place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), menu TEXT NOT NULL, price INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (place_id, user_id, menu))`); // 메뉴판 값이 바뀌었다는 제보
 // 짠내존 음식 종류 (server/kinds.js). side: eat|cafe|life, kind: 대표 종류, kinds: 최대 3개, pick: 제보한 사람이 고르거나 운영자가 정한 종류
 for (const c of ['side', 'kind', 'kinds', 'pick']) addColumn('places', c, 'TEXT'); addColumn('place_menus', 'kind', 'TEXT');
+// 운영자 화면 (docs/ADMIN.md). events.review 에 draft(작성 중)·scheduled(예약)가 더해진다
+addColumn('events', 'publish_at', 'TEXT'); addColumn('events', 'pinned', 'INTEGER NOT NULL DEFAULT 0'); addColumn('users', 'stopped_until', 'TEXT'); addColumn('users', 'stop_reason', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS admin_logs (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')), who TEXT NOT NULL, act TEXT NOT NULL, target TEXT);
+CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY, text TEXT NOT NULL, link TEXT, from_day TEXT NOT NULL, until_day TEXT NOT NULL, off_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS report_done (target_type TEXT NOT NULL, target_id INTEGER NOT NULL, at TEXT NOT NULL, act TEXT NOT NULL, PRIMARY KEY (target_type, target_id));`);
 addColumn('spend_logs', 'place_id', 'INTEGER');  // 짠내존에서 먹고 적은 기록
 addColumn('spend_logs', 'saved', 'INTEGER');     // 그 지역 평균 외식비보다 덜 낸 돈
 

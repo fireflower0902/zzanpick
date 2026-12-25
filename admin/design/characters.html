@@ -12,8 +12,8 @@ dl{margin:4px 0 12px;font-size:13.5px;display:grid;gap:3px}dl div{display:grid;g
 @media(max-width:460px){main{padding:22px 14px}.g{grid-template-columns:1fr 1fr;gap:26px 12px}.art{height:168px}.art svg{width:158px;height:158px}dl div{grid-template-columns:1fr}.logo{display:none}}
 </style></head><body><main><h1>짠픽 마스코트 후보</h1><p>그림 아래는 로고 크기와 달력 도장(잘한 날, 넘긴 날)에 얹어 본 모습이에요. 그림에 마우스를 올리거나 누르면 표정이 바뀌어요.</p><div class="f" id="f"></div><div class="g" id="g"></div></main>
 <script type="module">
-import { CONCEPTS, draw, mini } from '/js/char-concepts.js';
-import { SUITS } from '/js/char-suits.js';
+import { CONCEPTS, draw, mini } from './char-concepts.js';
+import { SUITS } from './char-suits.js';
 const BG = ['#E3EEFE', '#DDF4E7', '#F1F1EE', '#FFF3B0', '#FFE6ED', '#FFEADD', '#E3EEFE', '#FFEADD', '#DAF3F1', '#E3EEFE', '#FFE6ED', '#DDF4E7', '#FFF3B0', '#E3EEFE', '#FFE6ED', '#FFF3B0', '#DDF4E7', '#FFF3B0', '#DDF4E7', '#FFEADD'];
 // 새 후보(짠이 계열 21~40)를 먼저 보여 준다
 const ALL = [...SUITS.map(c => ({ ...c, set: 'new' })), ...CONCEPTS.map((c, i) => ({ ...c, n: i + 1, bg: BG[i], set: 'old' }))];

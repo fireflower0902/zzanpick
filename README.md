@@ -14,7 +14,14 @@
 
 문서: [기능 설명서](docs/FEATURES.md), [짠내존 음식 종류 기준](docs/ZONE_KINDS.md), [배포·DB 검토](docs/DEPLOY.md). 기획·조사·운영 문서는 저장소에 올리지 않고 `docs/`에만 둡니다.
 
-화면: 앱 `/`, 운영자 `/admin.html`, 흑백 와이어프레임 `/wireframes.html`, 디자인 시안 `/concepts.html`
+화면은 두 곳입니다. 서로의 화면과 API가 열리지 않습니다.
+
+| | 주소 | 누가 |
+|---|---|---|
+| 고객 화면 | http://localhost:5173 | 누구나 |
+| 운영자 화면 | http://localhost:5174 | 운영자 로그인. 계정을 만들기 전에는 이 컴퓨터에서만 |
+
+예전 디자인 시안은 운영자 서버의 `/design/concepts.html`, `/design/characters.html`, `/design/wireframes.html`에 있습니다.
 
 ## 실행
 Node.js 22.13 이상만 있으면 됩니다 (외부 패키지 없음).
@@ -28,14 +35,17 @@ npm run reset      # DB 삭제 후 재수집
 환경변수 (`.env` 또는 셸):
 | 이름 | 기본값 | 설명 |
 |---|---|---|
-| `PORT` | 5173 | 서버 포트 |
+| `PORT` | 5173 | 고객 서버 포트 |
+| `ADMIN_PORT` | PORT + 1 | 운영자 서버 포트. 0이면 켜지 않음 |
+| `ADMIN_HOST` | 127.0.0.1 | 운영자 서버가 받을 주소. 기본은 이 컴퓨터에서만 |
+| `PUBLIC_URL` | http://localhost:PORT | 운영자 화면의 "고객 화면 열기" 주소 |
 | `CRAWL_INTERVAL_MIN` | 15 | 자동 수집 주기(분), 0이면 끔, 최소 10 |
 | `DATA_GO_KR_KEY` | — | 공공데이터포털 '대한민국 공공서비스(혜택) 정보' 인증키 → 정부혜택 수집 |
 | `DB_PATH` | data/jjanpick.db | SQLite 파일 |
 | `NAVER_HUB_ID`, `NAVER_HUB_SECRET` | — | 운영자 화면의 네이버 카페·블로그·웹 검색 |
 | `KAKAO_REST_KEY` | — | 운영자 화면의 다음 카페·블로그·웹 검색 |
 | `THREADS_TOKEN` | — | 운영자 화면의 스레드 검색 (메타 앱 심사 필요) |
-| `ADMIN_TOKEN` | — | 운영자 화면 토큰. 없으면 localhost에서만 열림 |
+| `ADMIN_TOKEN` | — | 스크립트로 운영자 API를 부를 때 쓰는 토큰(`X-Admin-Token` 헤더). 화면 로그인과 별개 |
 | `DEMO_SEED` | 1 | 0이면 데모용 가짜 사용자·글·평가를 넣지 않음 (출시 시 0) |
 
 ## 구조
@@ -53,7 +63,9 @@ server/
   zone.js            짠내존 API (지도·필터 개수·찜·가격 확인·제보)
   seed/places.json   착한가격업소 12,494곳 (처음 켤 때 자동으로 넣음)
   taxonomy.js        플랫폼·할 일·경품·응모 시간 분류와 문장 → 필터 변환
-  admin.js           운영자 API (확인 대기열·게시·반려·링크 점검·일괄 등록·공식 페이지·고칠 점)
+  admin.js           운영자 서버와 이벤트 API (확인·임시저장·예약·게시·미리보기·찾아오기)
+  admin-auth.js      운영자 로그인
+  admin-desk.js      오늘·신고·가게 고치기·공지·회원·기록·백업
   crawler/
     sources.js       수집 소스 정의 (뽐뿌 RSS 4종, 루리웹 RSS, 정부24 API)
     fetch.js         robots.txt 검사, RSS 파서
@@ -67,7 +79,7 @@ demo/                휴대폰 시험판: 서버 코드를 브라우저 안에�
 public/              모바일 SPA (index.html, styles.css, PWA manifest)
   js/                main(라우터) core(공통) home events box apps spend zone more rows char(짠이) icons
   vendor/            MapLibre GL 5.6.0 (짠내존에서만 불러옴)
-  admin.html/js/css  운영자 화면 (데스크톱)
+admin/               운영자 화면 (고객 서버에서는 열리지 않음). design/ 은 예전 시안
 ```
 
 ## 자료 갱신
@@ -79,7 +91,7 @@ sh scripts/pages-push.sh
 node scripts/features.mjs
 
 # 원본을 확인한 이벤트 올리기 (이미 있는 링크와 마감 지난 것은 건너뜀)
-node scripts/publish-events.mjs data/verified-events-2026-12-24.json http://localhost:5199
+node scripts/publish-events.mjs data/verified-events-2026-12-24.json http://localhost:5174
 
 # 식당 자료 (분기마다): docs/SOURCES.md 9장의 두 파일을 한 폴더에 받은 뒤
 cd <자료 폴더> && python3 <프로젝트>/scripts/places-geo.py

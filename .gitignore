@@ -12,3 +12,6 @@ docs/*
 !docs/FEATURES.md
 !docs/ZONE_KINDS.md
 !docs/DEPLOY.md
+!docs/img/
+docs/img/flat/
+docs/img/admin-today.jpg

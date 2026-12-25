@@ -25,7 +25,7 @@ const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), at =
 writeFileSync(join(OUT, 'index.html'), html.replace('<meta name="theme-color"', '<meta name="robots" content="noindex, nofollow">\n  <meta name="theme-color"').replace(at, `<script src="demo/boot.js" data-v="${V}" data-day="${day}"></script>\n  ${at}`)); writeFileSync(join(OUT, '.nojekyll'), '');
 
 // 3) 서버 코드: node: 모듈만 대체 모듈로 바꾼다
-const copy = (dir, up) => { mkdirSync(join(OUT, 'demo/server', dir), { recursive: true }); for (const f of readdirSync(R('server/' + dir))) { if (!f.endsWith('.js') || f === 'run.js') continue;
-  const js = f === 'admin.js' ? `export { registerAdmin } from '${up}shim/admin.js';\n` : readFileSync(R(`server/${dir}/${f}`), 'utf8').replace(/from 'node:([a-z/]+)'/g, (_, m) => `from '${up}shim/${m.replace('/', '-')}.js'`); if (/['"]node:/.test(js)) throw new Error(f + ' 에 바꾸지 못한 모듈이 있어요'); writeFileSync(join(OUT, 'demo/server', dir, f), js); } };
+const copy = (dir, up) => { mkdirSync(join(OUT, 'demo/server', dir), { recursive: true }); for (const f of readdirSync(R('server/' + dir))) { if (!f.endsWith('.js') || f === 'run.js' || f.startsWith('admin-')) continue; // 운영자 파일은 넣지 않는다
+  const js = f === 'admin.js' ? `export * from '${up}shim/admin.js';\n` : readFileSync(R(`server/${dir}/${f}`), 'utf8').replace(/from 'node:([a-z/]+)'/g, (_, m) => `from '${up}shim/${m.replace('/', '-')}.js'`); if (/['"]node:/.test(js)) throw new Error(f + ' 에 바꾸지 못한 모듈이 있어요'); writeFileSync(join(OUT, 'demo/server', dir, f), js); } };
 copy('', '../'); copy('crawler', '../../'); mkdirSync(join(OUT, 'demo/server/seed'), { recursive: true }); cpSync(R('server/seed/dining.json'), join(OUT, 'demo/server/seed/dining.json'));
 console.log(`시험판 ${OUT}\n자료 ${V}: ${left}, ${(raw.length / 1e6).toFixed(1)}MB → 내려받는 크기 ${(gz.length / 1e6).toFixed(1)}MB`);
