@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>짠픽 와이어프레임 v1 (실제 데이터)</title>
+<style>
+  /* 와이어프레임: 색을 일부러 빼고 구조·위계·콘텐츠만 본다 */
+  :root { --k: #111; --g1: #444; --g2: #777; --g3: #B5B5B5; --g4: #DDD; --g5: #F0F0F0; font-family: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: var(--k); word-break: keep-all; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E8E8E8; }
+  .page { padding: 40px 32px 80px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .lead { color: var(--g1); margin: 0 0 28px; line-height: 1.6; max-width: 860px; }
+  .board { display: flex; gap: 36px; overflow-x: auto; padding-bottom: 20px; align-items: flex-start; }
+  .col { flex: none; width: 360px; }
+  .col h2 { font-size: 15px; margin: 0 0 10px; }
+  .frame { width: 360px; height: 740px; background: #fff; border: 2px solid var(--k); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .scroll { flex: 1; overflow-y: auto; }
+  .notes { margin: 14px 4px 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.6; color: var(--g1); counter-reset: n; }
+  .notes li { counter-increment: n; display: grid; grid-template-columns: 22px 1fr; gap: 6px; margin-bottom: 6px; }
+  .notes li::before { content: counter(n); width: 20px; height: 20px; border-radius: 50%; background: var(--k); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; margin-top: 1px; }
+  .pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--k); color: #fff; font-size: 10px; font-weight: 700; flex: none; }
+
+  /* 화면 요소 */
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 10px; }
+  .bar b { font-size: 18px; }
+  .bar span { font-size: 12px; color: var(--g2); }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--g4); padding: 8px 0 14px; font-size: 10px; text-align: center; color: var(--g2); }
+  .tabbar i { display: block; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 6px; margin: 0 auto 3px; }
+  .tabbar .on { color: var(--k); font-weight: 700; }
+  .tabbar .on i { background: var(--k); }
+  .summary { margin: 0 16px 4px; font-size: 20px; font-weight: 700; line-height: 1.35; letter-spacing: -.4px; }
+  .summary small { display: block; font-size: 13px; font-weight: 400; color: var(--g2); margin-top: 2px; letter-spacing: 0; }
+  .sec { padding: 16px 16px 4px; }
+  .sec-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; }
+  .sec-h h3 { margin: 0; font-size: 15px; display: flex; gap: 6px; align-items: center; }
+  .sec-h a { font-size: 12px; color: var(--g2); }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 11px 0; border-bottom: 1px solid var(--g5); align-items: start; }
+  .row.check { grid-template-columns: 22px 1fr auto; }
+  .row .who { font-weight: 700; font-size: 14px; }
+  .row .main { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row .sub { font-size: 12px; color: var(--g2); margin-top: 3px; }
+  .row .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 15px; white-space: nowrap; }
+  .row .num small { display: block; font-weight: 400; font-size: 11px; color: var(--g2); }
+  .row .num.dday { font-size: 14px; }
+  .row .num.muted { color: var(--g3); font-weight: 600; font-size: 13px; }
+  .box { width: 18px; height: 18px; border: 1.5px solid var(--g1); border-radius: 5px; margin-top: 1px; }
+  .box.on { background: var(--k); border-color: var(--k); }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; border: 1px solid var(--g1); border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 1px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 16px 8px; scrollbar-width: none; }
+  .chip { flex: none; font-size: 12px; border: 1px solid var(--g3); border-radius: 999px; padding: 5px 10px; color: var(--g1); }
+  .chip.on { background: var(--k); color: #fff; border-color: var(--k); }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 16px 10px; border: 1px solid var(--k); border-radius: 8px; overflow: hidden; font-size: 13px; text-align: center; }
+  .seg span { padding: 7px 0; }
+  .seg span.on { background: var(--k); color: #fff; font-weight: 700; }
+  .search { margin: 0 16px 10px; border: 1px solid var(--g3); border-radius: 8px; padding: 9px 12px; font-size: 13px; color: var(--g3); }
+  .ph { background: repeating-linear-gradient(45deg, var(--g5), var(--g5) 6px, #fff 6px, #fff 12px); border: 1px dashed var(--g3); border-radius: 10px; color: var(--g2); font-size: 12px; display: grid; place-items: center; text-align: center; padding: 12px; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 16px; }
+  .kv div { border: 1px solid var(--g4); border-radius: 10px; padding: 10px; }
+  .kv b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .kv span { font-size: 11px; color: var(--g2); }
+  .btns { display: flex; gap: 6px; margin: 0 16px 12px; }
+  .btn { flex: 1; text-align: center; font-size: 13px; padding: 9px 0; border: 1px solid var(--k); border-radius: 8px; }
+  .btn.on { background: var(--k); color: #fff; font-weight: 700; }
+  .dist { display: grid; grid-template-columns: 90px 1fr; gap: 12px; margin: 0 16px; align-items: center; }
+  .dist .big { text-align: center; } .dist .big b { font-size: 34px; display: block; line-height: 1; }
+  .dist .big span { font-size: 11px; color: var(--g2); }
+  .dbar { display: grid; grid-template-columns: 10px 1fr; gap: 6px; align-items: center; font-size: 10px; color: var(--g2); margin: 2px 0; }
+  .dbar i { height: 6px; background: var(--g4); border-radius: 3px; position: relative; overflow: hidden; }
+  .dbar i::after { content: ''; position: absolute; inset: 0; width: var(--w); background: var(--g1); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 16px 0; }
+  .tags span { font-size: 11px; border: 1px solid var(--g3); border-radius: 999px; padding: 2px 8px; }
+  .review { padding: 10px 0; border-bottom: 1px solid var(--g5); font-size: 13px; line-height: 1.5; }
+  .review b { font-size: 12px; }
+  .err { padding: 20px; color: #900; font-size: 13px; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--g1); margin: -12px 0 24px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>짠픽 와이어프레임 v1</h1>
+  <p class="lead">색과 장식을 빼고 <b>구조·우선순위·콘텐츠</b>만 보는 단계예요. 화면 속 글은 전부 지금 수집된 <b>실제 데이터</b>이고, 정리 규칙(docs/CONTENT.md 3장)이 적용된 상태예요. 번호는 아래 설명과 짝지어져 있어요.</p>
+  <div class="legend"><span>■ 모든 목록 행 = 왼쪽 주인공 + 오른쪽 핵심 숫자</span><span>■ 배지는 한 행에 최대 1개</span><span>■ 섹션 제목에 이모지 없음</span></div>
+  <div class="board" id="board"><div class="err">불러오는 중…</div></div>
+</div>
+<script type="module">
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = n => n == null ? '' : n.toLocaleString('ko-KR');
+const get = p => fetch('/api' + p).then(r => r.json());
+const kst = new Date(Date.now() + 9 * 3600_000);
+const today = kst.toISOString().slice(0, 10);
+const ago = iso => { const m = (Date.now() - new Date(iso)) / 60000; return m < 60 ? `${Math.max(1, Math.round(m))}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
+const dd = d => { if (!d) return null; const n = Math.round((new Date(d) - new Date(today)) / 86400000); return n < 0 ? '마감' : n === 0 ? 'D-DAY' : `D-${n}`; };
+const REWARD = { quiz: '퀴즈', mission: '미션', click: '클릭적립', coupon: '쿠폰', freebie: '체험', etc: '적립' };
+const tabbar = on => `<div class="tabbar">${['홈', '핫딜', '응모', '앱테크', '커뮤니티'].map((t, i) => `<div class="${i === on ? 'on' : ''}"><i></i>${t}</div>`).join('')}</div>`;
+
+const dealRow = d => {
+  const badge = d.status === 'restock' ? '재입고' : d.member ? '멤버십가' : d.is_free ? '무료' : d.extra_items ? `외 ${d.extra_items}개` : '';
+  const price = d.price != null ? won(d.price) + (d.extra_items ? '~' : '') : d.foreign_price || '';
+  return `<div class="row"><div><div class="main">${badge ? `<span class="badge">${badge}</span>` : ''}${esc(d.title)}</div>
+    <div class="sub">${esc(d.store || '')} · ${ago(d.posted_at)}${d.views ? ` · 조회 ${won(d.views)}` : ''}</div></div>
+    <div class="num">${price ? esc(price) : '<span class="muted">가격 확인</span>'}<small>${esc(d.shipping || '')}</small></div></div>`;
+};
+const rewardRow = r => `<div class="row"><div><div><span class="who">${esc(r.store || '기타')}</span></div>
+    <div class="main">${esc(r.title)}</div><div class="sub">${ago(r.posted_at)}</div></div>
+    <div class="num ${r.reward_amount ? '' : 'muted'}">${esc(r.reward_amount || REWARD[r.reward_type] || '적립')}</div></div>`;
+const eventRow = e => `<div class="row"><div><div class="main">${esc(e.title)}</div>
+    <div class="sub">${[e.host, e.benefit, e.method !== '기타' ? e.method : ''].filter(Boolean).map(esc).join(' · ') || '조건은 원문 확인'}</div></div>
+    <div class="num dday ${e.deadline ? '' : 'muted'}">${dd(e.deadline) || '미정'}<small>${e.deadline ? e.deadline.slice(5).replace('-', '/') : ''}</small></div></div>`;
+
+try {
+  const [home, deals, events, apps, toss] = await Promise.all([
+    get('/home'), get('/deals?sort=jjan'), get('/events'), get('/apps'), get('/apps/toss'),
+  ]);
+
+  // 루틴 예시: 오늘 퀴즈·적립이 올라온 앱 중 3개를 '사용 중'이라 가정
+  const byApp = {};
+  for (const r of (await get('/deals?kind=reward&days=1')).items) {
+    const k = r.store || '기타'; (byApp[k] ||= []).some(x => x.id === r.id) || byApp[k].push(r);
+  }
+  const routineApps = Object.entries(byApp).filter(([k]) => k !== '기타').slice(0, 4);
+  const closing = events.items.filter(e => e.deadline && e.deadline >= today).slice(0, 3);
+  const todoCount = routineApps.length + closing.length;
+
+  const screens = [];
+
+  // ① 홈
+  screens.push({ title: '① 홈 — "오늘 챙길 것"만', html: `
+    <div class="bar"><b>짠픽</b><span>짠돌이123 · 1,240P</span></div>
+    <div class="summary">${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일, 챙길 것 ${todoCount}개<small>루틴 ${routineApps.length} · 마감 임박 ${closing.length}</small></div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">1</span>오늘의 루틴 <span style="font-weight:400;color:var(--g2)">1/${routineApps.length}</span></h3><a>편집</a></div>
+      ${routineApps.map(([app, list], i) => `<div class="row check"><div class="box ${i === 0 ? 'on' : ''}"></div>
+        <div><div class="who">${esc(app)}</div><div class="main">${esc(list[0].title)}${list[0].repeat_count > 1 ? ` <span style="color:var(--g2)">(${list[0].repeat_count}회차)</span>` : ''}${list.length > 1 ? ` <span style="color:var(--g2)">외 ${list.length - 1}</span>` : ''}</div></div>
+        <div class="num ${list[0].reward_amount ? '' : 'muted'}">${esc(list[0].reward_amount || REWARD[list[0].reward_type])}</div></div>`).join('')}
+    </div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">2</span>곧 마감되는 응모</h3><a>전체</a></div>${closing.map(eventRow).join('') || '<div class="sub">오늘·내일 마감 응모가 없어요</div>'}</div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">3</span>오늘의 짠딜</h3><a>핫딜 ${home.stats.deals_today}개 전체</a></div>${home.hot.map(dealRow).join('')}</div>
+    <div class="sec"><div class="ph" style="height:64px"><span><span class="pin">4</span> 신규 사용자만: "나에게 맞는 앱테크 찾기" → 랭킹</span></div></div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">5</span>커뮤니티</h3><a>더보기</a></div>
+      ${home.posts.slice(0, 2).map(p => `<div class="row"><div><div class="main">${esc(p.title)}</div><div class="sub">${esc(p.nickname)}</div></div><div class="num muted">댓글 ${p.comment_count}</div></div>`).join('')}</div>`,
+    tab: 0, notes: [
+      '하루 1순위 이유. "사용 중" 앱별로 오늘 올라온 퀴즈·적립을 한 줄씩. 체크하면 루틴 완료. 로그인 전엔 앱별로 묶은 "오늘 올라온 퀴즈·적립".',
+      '오늘·내일 마감만 최대 3개. 오른쪽 숫자 자리는 D-day.',
+      `하루 약 240건 중 짠지수 상위 5개만. 지금 데이터 기준 1위: ${esc(home.hot[0]?.title || '-')}`,
+      '랭킹은 처음 한 번 보는 화면이라 신규 사용자에게만 노출.',
+      '커뮤니티는 홈에서 2개만. 맨 위의 큰 숫자 통계 타일은 뺐어요(행동으로 이어지지 않음).',
+    ] });
+
+  // ② 핫딜
+  screens.push({ title: '② 핫딜 — 240건을 고르는 화면', html: `
+    <div class="bar"><b>핫딜</b><span>15분마다 갱신</span></div>
+    <div class="seg"><span class="on">핫딜</span><span>퀴즈·적립</span></div>
+    <div class="search">상품명·쇼핑몰 검색</div>
+    <div class="chips"><span class="chip on">짠지수순</span><span class="chip">최신</span><span class="chip">인기</span><span class="chip">낮은 가격</span><span class="chip">24시간</span></div>
+    <div class="chips">${['전체', ...deals.categories.map(c => c.category)].slice(0, 7).map((c, i) => `<span class="chip ${i === 0 ? 'on' : ''}">${esc(c)}</span>`).join('')}</div>
+    <div class="sec" style="padding-top:4px"><div class="sec-h"><h3><span class="pin">1</span>짠지수 높은 순</h3></div>${deals.items.slice(0, 9).map(dealRow).join('')}</div>`,
+    tab: 1, notes: [
+      '기본 정렬을 "짠지수순"으로. 식품·생필품·저가·화제성을 위로, 게임·고가·해외·오래된 딜은 아래로 (CONTENT.md 3-4).',
+      '오른쪽 숫자는 가격 하나. 배송은 그 아래 작게. 묶음 상품은 "외 N개"와 최저가~.',
+      '이미지가 없으니 행 높이를 일정하게 유지하고, 제목은 2줄에서 자름.',
+      '해외 핫딜은 하루 1건 수준이라 별도 탭 대신 분류 필터 안에만 둠.',
+    ] });
+
+  // ③ 응모
+  screens.push({ title: '③ 응모 — 마감 순서가 전부', html: `
+    <div class="bar"><b>응모</b><span>진행 중 ${events.items.length}</span></div>
+    <div class="seg"><span class="on">진행 중</span><span>곧 마감</span><span>내 응모</span></div>
+    <div class="chips"><span class="chip on">전체</span><span class="chip">추첨</span><span class="chip">선착순</span><span class="chip">전원 증정</span><span class="chip">정부 혜택</span></div>
+    <div class="sec" style="padding-top:4px"><div class="sec-h"><h3><span class="pin">1</span>마감일 아는 것</h3></div>${events.items.filter(e => e.deadline).map(eventRow).join('')}</div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">2</span>마감일 미정</h3></div>${events.items.filter(e => !e.deadline).slice(0, 6).map(eventRow).join('')}</div>
+    <div class="sec"><div class="ph" style="height:56px"><span><span class="pin">3</span> 행을 밀거나 길게 눌러: 응모했어요 / 당첨 / 낙첨</span></div></div>`,
+    tab: 2, notes: [
+      '마감일을 아는 이벤트를 위로, 가까운 순. 오른쪽 숫자 자리는 D-day.',
+      `실제로 절반은 마감일을 몰라요(지금 ${events.items.filter(e => !e.deadline).length}/${events.items.length}건). 숨기지 않고 "미정" 구역으로 분리.`,
+      '"응모했어요/당첨/낙첨" 버튼 3개를 모든 행에 펼쳐 두면 목록이 지저분해져요 → 밀기·길게 누르기로 숨김.',
+      '이벤트 게시판에 섞여 오던 퀴즈 정답 글은 퀴즈·적립으로 옮겼고, 잡담성 글은 맨 아래로 내렸어요.',
+    ] });
+
+  // ④ 랭킹
+  screens.push({ title: '④ 앱테크 랭킹 — 기준을 고르는 화면', html: `
+    <div class="bar"><b>앱테크 랭킹</b><span>산식 보기</span></div>
+    <div class="chips"><span class="chip on">짠픽 추천</span><span class="chip">평점</span><span class="chip">많이 버는</span><span class="chip">시간 효율</span><span class="chip">출금 쉬운</span><span class="chip">많이 쓰는</span><span class="chip">요즘 뜨는</span></div>
+    <div class="chips"><span class="chip on">전체 유형</span><span class="chip">걷기</span><span class="chip">퀴즈·출석</span><span class="chip">설문</span><span class="chip">현금 출금만</span></div>
+    <div class="sec" style="padding-top:4px"><div class="sec-h"><h3><span class="pin">1</span>짠픽 추천 순</h3></div>
+      ${apps.items.slice(0, 9).map(a => `<div class="row" style="grid-template-columns:24px 1fr auto"><div class="num" style="text-align:left;font-size:16px">${a.rank}</div>
+        <div><div class="who">${esc(a.name)} <span style="font-weight:400;color:var(--g2);font-size:12px">${esc(a.group)}</span></div>
+        <div class="sub">${a.rating_count ? `★ ${a.rating_avg.toFixed(1)} (${a.rating_count})` : '평가 모으는 중'} · 월 ${won(a.effective)}원 · 하루 ${a.minutes}분 · ${esc(a.payout)}</div></div>
+        <div class="num">${a.score}<small>점</small></div></div>`).join('')}</div>`,
+    tab: 3, notes: [
+      '오른쪽 숫자는 "지금 고른 정렬 기준" 값으로 바뀜 (추천=점수, 많이 버는=월 수익, 평점=별점…).',
+      '한 줄 요약에 판단 근거 4개(평점·월 수익·하루 시간·출금 방식)를 같은 순서로 고정.',
+      '"평가 모으는 중"인 앱은 점수 옆에 표시만 하고, 배지를 늘리지 않음.',
+    ] });
+
+  // ⑤ 앱 상세
+  const a = toss.app, total = toss.stats.dist.reduce((s, x) => s + x.n, 0) || 1;
+  screens.push({ title: '⑤ 앱 상세 — 써 본 사람의 숫자와 말', html: `
+    <div class="bar"><b>‹ ${esc(a.name)}</b><span>${esc(a.category)}</span></div>
+    <div class="btns"><span class="btn on"><span class="pin" style="background:#fff;color:#111">1</span> 사용 중</span><span class="btn">써봤어요</span><span class="btn">관심</span></div>
+    <div class="kv"><div><b>${won(a.effective)}</b><span>한 달에 받는 돈</span></div><div><b>${a.minutes}분</b><span>하루 시간</span></div><div><b>${won(a.hourly)}</b><span>시간당</span></div></div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">2</span>오늘 받을 수 있는 것</h3></div>${toss.rewards.slice(0, 2).map(rewardRow).join('') || '<div class="sub">오늘 올라온 퀴즈·적립이 없어요</div>'}</div>
+    <div class="sec"><div class="sec-h"><h3><span class="pin">3</span>평점 ${a.rating_count}</h3><a>평가하기</a></div>
+      <div class="dist" style="margin:0"><div class="big"><b>${a.rating_avg?.toFixed(1) ?? '–'}</b><span>보정 ${a.rating_adj}</span></div>
+        <div>${toss.stats.dist.map(x => `<div class="dbar"><span>${x.star}</span><i style="--w:${x.n / total * 100}%"></i></div>`).join('')}</div></div>
+      <div class="tags" style="margin:10px 0 0">${toss.stats.pros.slice(0, 3).map(t => `<span>+ ${esc(t.tag)} ${t.n}</span>`).join('')}${toss.stats.cons.slice(0, 2).map(t => `<span>− ${esc(t.tag)} ${t.n}</span>`).join('')}</div>
+      ${toss.ratings.slice(0, 2).map(r => `<div class="review"><b>${'★'.repeat(r.rating)} ${esc(r.nickname)}</b> · 도움 ${r.helpful}<br>${esc(r.comment)}</div>`).join('')}</div>
+    <div class="sec"><div class="ph" style="height:56px"><span><span class="pin">4</span> 점수 내역 · 출금 방법 · 꿀팁/주의 (접어 둠)</span></div></div>`,
+    tab: 3, notes: [
+      '가장 먼저 할 행동은 "사용 중" 표시. 누르면 홈 루틴에 들어감.',
+      '오늘 이 앱에서 받을 수 있는 퀴즈·적립을 상세 상단에. 랭킹 → 루틴 → 매일 방문으로 이어지는 연결고리.',
+      '평점은 숫자(평균·분포·태그)를 먼저, 글은 도움순 2개만 보이고 나머지는 더보기.',
+      '점수 산식 내역처럼 한 번만 볼 정보는 접어 둠.',
+    ] });
+
+  document.getElementById('board').innerHTML = screens.map(s => `
+    <div class="col"><h2>${s.title}</h2>
+      <div class="frame"><div class="scroll">${s.html}</div>${tabbar(s.tab)}</div>
+      <ol class="notes">${s.notes.map(n => `<li><span>${n}</span></li>`).join('')}</ol></div>`).join('');
+} catch (e) {
+  document.getElementById('board').innerHTML = `<div class="err">데이터를 불러오지 못했어요: ${esc(e.message)}<br>npm start 로 서버를 켠 뒤 열어 주세요.</div>`;
+}
+</script>
+</body>
+</html>

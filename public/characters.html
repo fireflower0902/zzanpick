@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>짠픽 마스코트 후보</title><link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:'Pretendard Variable',Pretendard,sans-serif;color:#16130B;background:#fff;word-break:keep-all;line-height:1.5}svg{display:block}
+main{max-width:1560px;margin:0 auto;padding:32px 24px 60px}h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}main>p{margin:0 0 18px;color:#45423A}
+.f{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:24px}.f button{font:600 14px 'Pretendard Variable',sans-serif;border:0;border-radius:8px;background:#F3F3F0;padding:9px 13px;cursor:pointer;color:#16130B}.f button[aria-pressed=true]{background:#16130B;color:#fff}.f button:focus-visible{outline:3px solid #1D63D8;outline-offset:2px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:36px 22px}article{min-width:0;display:flex;flex-direction:column}article[hidden]{display:none}.art{display:grid;place-items:center;height:244px;border-radius:12px}
+h2{font-size:19px;margin:12px 0 0;letter-spacing:-.02em}h2 small{font-size:12.5px;font-weight:600;color:#6D6A61;margin-left:7px}.w{font-weight:700;font-size:15px;margin:1px 0 6px}article p{margin:0 0 6px;font-size:14px;color:#45423A}article .w{color:#16130B}
+dl{margin:4px 0 12px;font-size:13.5px;display:grid;gap:3px}dl div{display:grid;grid-template-columns:50px 1fr}dt{color:#6D6A61}dd{margin:0}
+.use{display:flex;gap:7px;margin-top:auto}.logo{flex:1;display:flex;gap:6px;align-items:center;font-weight:800;border:1px solid #E8E7E2;border-radius:8px;padding:0 10px;font-size:16px}.st{display:grid;place-items:center;border-radius:8px;width:56px;height:56px}
+@media(max-width:460px){main{padding:22px 14px}.g{grid-template-columns:1fr 1fr;gap:26px 12px}.art{height:168px}.art svg{width:158px;height:158px}dl div{grid-template-columns:1fr}.logo{display:none}}
+</style></head><body><main><h1>짠픽 마스코트 후보</h1><p>그림 아래는 로고 크기와 달력 도장(잘한 날, 넘긴 날)에 얹어 본 모습이에요. 그림에 마우스를 올리거나 누르면 표정이 바뀌어요.</p><div class="f" id="f"></div><div class="g" id="g"></div></main>
+<script type="module">
+import { CONCEPTS, draw, mini } from '/js/char-concepts.js';
+import { SUITS } from '/js/char-suits.js';
+const BG = ['#E3EEFE', '#DDF4E7', '#F1F1EE', '#FFF3B0', '#FFE6ED', '#FFEADD', '#E3EEFE', '#FFEADD', '#DAF3F1', '#E3EEFE', '#FFE6ED', '#DDF4E7', '#FFF3B0', '#E3EEFE', '#FFE6ED', '#FFF3B0', '#DDF4E7', '#FFF3B0', '#DDF4E7', '#FFEADD'];
+// 새 후보(짠이 계열 21~40)를 먼저 보여 준다
+const ALL = [...SUITS.map(c => ({ ...c, set: 'new' })), ...CONCEPTS.map((c, i) => ({ ...c, n: i + 1, bg: BG[i], set: 'old' }))];
+const g = document.getElementById('g'), f = document.getElementById('f');
+g.innerHTML = ALL.map((c, i) => `<article><div class="art" style="background:${c.bg}" data-i="${i}">${draw(c, undefined, 224)}</div><h2>${c.n}. ${c.name}<small>${c.kind}</small></h2><p class="w">${c.what}</p><p>${c.why}</p><dl><div><dt>좋은 점</dt><dd>${c.good}</dd></div><div><dt>아쉬움</dt><dd>${c.bad}</dd></div></dl>
+<div class="use"><div class="logo">${mini(c, 'happy', 30)}짠픽</div><div class="st" style="background:#FFD800">${mini(c, 'happy', 46)}</div><div class="st" style="background:#FDECEA">${mini(c, 'sad', 46)}</div></div></article>`).join('');
+g.querySelectorAll('.art').forEach(a => { const c = ALL[a.dataset.i], on = m => a.innerHTML = draw(c, m, 224); a.onpointerenter = () => on(c.mood === 'happy' ? 'go' : 'happy'); a.onpointerleave = () => on(undefined); });
+const F = [['짠이 계열 (21~40)', c => c.set === 'new'], ...['먹거리', '집에서', '밖에서'].map(k => [k, c => c.set === 'new' && c.kind === k]), ['처음 20가지 (1~20)', c => c.set === 'old'], ['전체', () => true]];
+f.innerHTML = F.map(([l, t]) => `<button>${l} ${l.includes('~') ? '' : ALL.filter(t).length}</button>`).join('');
+const btn = [...f.children], show = i => { btn.forEach((x, k) => x.setAttribute('aria-pressed', k === i)); [...g.children].forEach((a, k) => a.hidden = !F[i][1](ALL[k])); };
+btn.forEach((b, i) => b.onclick = () => show(i)); show(0);
+</script></body></html>

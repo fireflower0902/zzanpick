@@ -1,0 +1,246 @@
+// 이벤트 원본 페이지에서 정보 뽑기 (운영자가 URL을 붙여넣을 때만, 한 페이지씩).
+// 저장하는 건 뽑은 값과 근거 문장뿐이며 본문·이미지는 저장하지 않는다. (docs/ADMIN.md)
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { robotsAllows, USER_AGENT } from './fetch.js';
+import { guessBenefit, guessMethod, ymd } from './parse.js';
+
+// 자동 수집을 약관으로 막는 SNS — 운영자가 직접 보고 입력한다
+const SNS = [
+  [/(^|\.)instagram\.com$/, '인스타그램'], [/(^|\.)facebook\.com$|(^|\.)fb\.com$/, '페이스북'],
+  [/(^|\.)(x|twitter)\.com$/, 'X'], [/(^|\.)threads\.(net|com)$/, '스레드'], [/(^|\.)tiktok\.com$/, '틱톡'],
+];
+const MAX_BYTES = 2_000_000;
+
+export async function extractEvent(rawUrl, now = new Date()) {
+  const out = { url: rawUrl, final_url: null, ok: false, notes: [], fields: {}, evidence: {}, candidates: { deadline: [], winners: [] }, conditions: [] };
+  let url;
+  try { url = new URL(rawUrl.trim()); } catch { out.notes.push({ level: 'error', text: '올바른 URL이 아니에요' }); return out; }
+  if (!/^https?:$/.test(url.protocol)) { out.notes.push({ level: 'error', text: 'http(s) 주소만 불러올 수 있어요' }); return out; }
+  out.fields.host = hostLabel(url);
+
+  const sns = SNS.find(([re]) => re.test(url.hostname));
+  if (sns) {
+    const account = sns[1] === '인스타그램' ? url.pathname.split('/').filter(Boolean)[0] : null;
+    if (account && !['p', 'reel', 'reels', 'stories', 'explore'].includes(account)) out.fields.host = '@' + account;
+    out.notes.push({ level: 'warn', text: `${sns[1]}은(는) 자동으로 읽지 않아요. 게시물을 열어 보고 직접 입력해 주세요.` });
+    out.final_url = url.href;
+    out.ok = true; out.manual = true;
+    return out;
+  }
+
+  // 유튜브: 공식 oEmbed로 제목·채널명만
+  if (/(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(url.hostname)) {
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url.href)}`,
+        { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const j = await r.json();
+        out.fields.title = j.title; out.fields.host = j.author_name;
+        out.evidence.title = 'YouTube oEmbed'; out.evidence.host = 'YouTube 채널명';
+      }
+    } catch {}
+    out.notes.push({ level: 'warn', text: '유튜브는 제목·채널만 가져와요. 참여 방법과 기간은 영상 설명을 보고 입력해 주세요.' });
+    out.final_url = url.href; out.ok = true; out.manual = true;
+    return out;
+  }
+
+  // 일반 페이지
+  let res, current = url;
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      await assertPublicHost(current.hostname);
+      if (!(await robotsAllows(current.href))) {
+        out.notes.push({ level: 'error', text: `robots.txt가 이 주소의 수집을 막고 있어요 (${current.hostname}). 직접 보고 입력해 주세요.` });
+        out.final_url = current.href; out.manual = true; return out;
+      }
+      res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(12000),
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'ko-KR,ko;q=0.9' } });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        current = new URL(res.headers.get('location'), current);
+        if (!/^https?:$/.test(current.protocol)) throw new Error('지원하지 않는 리다이렉트');
+        continue;
+      }
+      break;
+    }
+  } catch (e) {
+    out.notes.push({ level: 'error', text: `페이지를 불러오지 못했어요: ${e.message}` }); return out;
+  }
+  out.final_url = current.href;
+  out.http_status = res.status;
+  if (!res.ok) {
+    out.notes.push({ level: 'error', text: `원본이 응답하지 않아요 (HTTP ${res.status}). 종료된 이벤트이거나 봇 접근을 막는 사이트일 수 있어요.` });
+    out.manual = true; return out;
+  }
+  const ctype = res.headers.get('content-type') || '';
+  if (!/html|xml/.test(ctype)) { out.notes.push({ level: 'warn', text: `웹페이지가 아니에요 (${ctype.split(';')[0]})` }); out.manual = true; return out; }
+
+  const buf = await readCapped(res);
+  const html = decode(buf, ctype);
+  const site = meta(html, 'og:site_name');
+  out.fields.host = hostLabel(current, site);
+  out.host_from = site && clean(site).length <= 20 ? 'site_name' : 'domain';
+  out.evidence.host = out.host_from === 'site_name' ? '페이지 og:site_name' : '도메인';
+  const title = clean(meta(html, 'og:title') || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
+  if (title) { out.fields.title = title.slice(0, 120); out.evidence.title = meta(html, 'og:title') ? '페이지 og:title' : '페이지 <title>'; }
+  const desc = clean(meta(html, 'og:description') || meta(html, 'description') || '');
+  const text = htmlToText(html);
+  out.text_len = text.length;
+  if (text.length < 300) out.notes.push({ level: 'warn', text: '본문 글자가 거의 없어요. 자바스크립트로 그리는 페이지이거나 이미지로만 된 공지일 수 있어요. 값이 비면 직접 확인해 주세요.' });
+
+  const lines = [desc, ...text.split('\n')].map(s => s.trim()).filter(s => s.length >= 4 && s.length <= 400);
+  analyzeLines(out, lines, title, now);
+  out.ok = true;
+  return out;
+}
+
+/** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
+export function analyzeLines(out, lines, title = '', now = new Date()) {
+  const KW_PERIOD = /(응모|참여|이벤트|신청|접수|모집)\s*(기간|마감|일정)|기\s*간|마감|까지/;
+  const KW_ANN = /발표|당첨자\s*(안내|공지)|추첨일/;
+  const seen = new Set();
+  for (const line of lines) {
+    const dates = findDates(line, now);
+    if (!dates.length) continue;
+    const short = snippet(line);
+    if (KW_ANN.test(line) && !KW_PERIOD.test(line.replace(/발표.*/, ''))) {
+      if (!out.fields.announce_date) { out.fields.announce_date = dates[0]; out.evidence.announce_date = short; }
+      continue;
+    }
+    // "당첨되신 분은 12/24까지 확인 댓글" 처럼 당첨 이후 절차의 날짜는 응모 마감이 아니다
+    const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
+    if (KW_PERIOD.test(line) && !afterWin) {
+      const end = dates[dates.length - 1];
+      if (!seen.has(end)) { seen.add(end); out.candidates.deadline.push({ value: end, line: short, start: dates.length > 1 ? dates[0] : null }); }
+    }
+  }
+  // 기간 줄에서 나온 마감 후보 중 오늘 이후의 가장 이른 날짜를 기본값으로 (지난 날짜는 '종료 의심')
+  const today = ymd(now);
+  const future = out.candidates.deadline.filter(c => c.value >= today).sort((a, b) => a.value.localeCompare(b.value));
+  const pick = future[0] || out.candidates.deadline[0];
+  if (pick) { out.fields.deadline = pick.value; out.evidence.deadline = pick.line; }
+  if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
+
+  // 당첨 인원
+  for (const line of lines) {
+    if (!/당첨|추첨|선착순|증정|드립니다|드려요|명에게|명께/.test(line)) continue;
+    for (const m of line.matchAll(/(?:총\s*)?([\d,]{1,7})\s*(?:명|분)/g)) {
+      const n = parseInt(m[1].replace(/,/g, ''), 10);
+      if (n > 0 && n < 1_000_000 && !out.candidates.winners.some(c => c.value === n)) out.candidates.winners.push({ value: n, line: snippet(line), total: /총/.test(m[0]) });
+    }
+  }
+  const w = out.candidates.winners.find(c => c.total) || out.candidates.winners[0];
+  if (w) { out.fields.winners = w.value; out.evidence.winners = w.line; }
+
+  // 경품
+  const prizeLine = lines.find(l => /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
+  const benefit = prizePhrase(title) || (prizeLine && prizePhrase(prizeLine));
+  if (benefit) { out.fields.benefit = benefit; out.evidence.benefit = prizePhrase(title) ? '제목' : snippet(prizeLine); }
+
+  // 방식 (선착순·전원·추첨)
+  // '이벤트' 같은 흔한 단어로 추측하지 않고, 방식이 분명히 적힌 줄이 있을 때만 채운다
+  const mLine = [title, ...lines].find(l => /선착순|전원\s*(증정|지급)|100%\s*(증정|지급|당첨)|추첨/.test(l));
+  if (mLine) { out.fields.method = guessMethod(mLine); out.evidence.method = snippet(mLine); }
+
+  // 참여 조건 — 짠테크 사용자에게는 '구매 조건'이 가장 중요한 정보
+  const COND = [
+    ['구매 조건', /구매\s*(시|후|고객|금액|인증)|결제\s*(시|고객|금액)|주문\s*(시|고객)|이상\s*구매/],
+    ['회원가입', /회원\s*가입|신규\s*가입/], ['앱 설치', /앱\s*(설치|다운)/],
+    ['팔로우', /팔로우|구독/], ['댓글', /댓글/], ['친구 태그', /친구\s*(태그|소환)|태그\s*하/],
+    ['공유', /공유|리그램|리포스트|스토리\s*업로드/], ['설문', /설문/], ['퀴즈', /퀴즈|정답/], ['방문 인증', /방문\s*인증|매장\s*방문/],
+    ['사진 인증', /인증샷|사진\s*(업로드|첨부|인증|등록)|후기\s*(작성|등록)|리뷰\s*(작성|등록)/], ['클릭 응모', /(응모하기|참여하기)\s*(버튼|클릭)|버튼을?\s*(클릭|눌)|룰렛|출석\s*체크/],
+  ];
+  // 사이트 메뉴의 '회원가입'·'앱 설치' 같은 단어를 피하려고, 참여 방법을 설명하는 문장에서만 찾는다
+  const howLines = lines.filter(x => x.length >= 10 && /참여|응모|방법|대상|조건|이벤트|하면|하고|후\s|시\s/.test(x));
+  for (const [name, re] of COND) {
+    const l = howLines.find(x => re.test(x));
+    if (l) out.conditions.push({ name, line: snippet(l) });
+  }
+  return out;
+}
+
+/** 경품 이름을 통째로: "경품: 배달의민족 상품권 1만원권 (300명)" → "배달의민족 상품권 1만원권". 못 찾으면 키워드 하나 */
+function prizePhrase(line) {
+  if (!line) return null;
+  const kw = guessBenefit(line);
+  if (!kw) return null;
+  const i = line.indexOf(kw);
+  // 키워드 앞뒤로 브랜드·금액이 붙은 구간(공백 포함 25자 안쪽)을 잘라낸다
+  const left = line.slice(Math.max(0, i - 14), i).split(/[:：\]\)\-,·|!]|\s{2,}|을|를|로|에게|께/).pop().replace(/^.*(경품|상품|혜택|선물)\s*/, '').replace(/^[\s※*·•▶►○●▷-]*(\d{1,2}[/.]\d{1,2}\s*)?((는|은|이|가|도)\s+)?/, '');
+  const right = line.slice(i + kw.length, i + kw.length + 14).split(/,(?!\d{3})|[(\[·|!]|\s(증정|지급|드|을|를|추첨|당첨|총|\d+\s*(명|분))|\s{2,}/)[0];
+  const phrase = (left + kw + right).replace(/\s+/g, ' ').trim().replace(/(을|를|이|가|으로|로|과|와)$/, '');
+  return phrase.length >= kw.length && phrase.length <= 30 ? phrase : kw;
+}
+
+/** 한 줄에서 날짜를 모두 찾아 YYYY-MM-DD 로. "2026.12.21 ~ 12.31", "12월 31일", "~12/31(수)" */
+export function findDates(line, now = new Date()) {
+  const found = [];
+  const re = /(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?/g;
+  let lastYear = null;
+  for (const m of line.matchAll(re)) {
+    // 시간(12:30)·가격(1.5)·버전 등 오탐 줄이기: 앞뒤가 숫자/콜론이면 건너뜀
+    const before = line[m.index - 1], after = line[m.index + m[0].length];
+    if (/[\d:,]/.test(before || '') || /[\d:%]/.test(after || '')) continue;
+    if (!m[1] && /[.]/.test(m[0]) && !/[~\-–]|까지|기간|부터/.test(line)) continue; // "1.5배" 같은 소수 방지
+    const mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    let y = m[1] ? +m[1] : lastYear ?? now.getFullYear();
+    if (!m[1] && lastYear == null) {
+      const cand = new Date(y, mo - 1, d);
+      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate())) y += 1;
+    }
+    if (m[1]) lastYear = y;
+    found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+  }
+  // 범위 안에서 해를 넘기는 경우 ("2026.12.21 ~ 1.10") 보정
+  for (let i = 1; i < found.length; i++) {
+    if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4)) found[i] = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
+  }
+  return found;
+}
+
+// ── 도우미 ──
+export async function assertPublicHost(hostname) {
+  const h = hostname.replace(/^\[|\]$/g, '');
+  if (/^localhost$|\.local$|\.internal$/i.test(h)) throw new Error('내부 주소는 불러올 수 없어요');
+  const addrs = isIP(h) ? [{ address: h }] : await lookup(h, { all: true });
+  for (const { address } of addrs) {
+    if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^::1$|^f[cd]|^fe80:|^::ffff:(127|10|192\.168)\./i.test(address))
+      throw new Error('내부 주소는 불러올 수 없어요');
+  }
+}
+export async function readCapped(res) {
+  const chunks = []; let size = 0;
+  for await (const c of res.body) { chunks.push(c); size += c.length; if (size > MAX_BYTES) break; }
+  return Buffer.concat(chunks);
+}
+export function decode(buf, ctype) {
+  const head = buf.subarray(0, 4000).toString('latin1');
+  const cs = (ctype.match(/charset=([\w-]+)/i)?.[1] || head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] || 'utf-8').toLowerCase();
+  try { return new TextDecoder(/euc-kr|ks_c_5601|cp949/.test(cs) ? 'euc-kr' : cs).decode(buf); } catch { return new TextDecoder().decode(buf); }
+}
+function meta(html, name) {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, 'i');
+  const tag = html.match(re)?.[0];
+  return tag?.match(/content=["']([^"']*)["']/i)?.[1] || null;
+}
+function htmlToText(html) {
+  return decodeEntities(html
+    .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr|\/dt|\/dd|\/section|\/article)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
+}
+function decodeEntities(s) {
+  return s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => { try { return String.fromCodePoint(+n); } catch { return ' '; } })
+    .replace(/&#x([\da-f]+);/gi, (_, n) => { try { return String.fromCodePoint(parseInt(n, 16)); } catch { return ' '; } })
+    .replace(/&amp;/g, '&');
+}
+export const clean = s => decodeEntities(String(s)).replace(/\s+/g, ' ').trim();
+const snippet = s => { const t = clean(s); return t.length > 110 ? t.slice(0, 108) + '…' : t; };
+function hostLabel(u, siteName) {
+  if (siteName && siteName.length <= 20) return clean(siteName);
+  return u.hostname.replace(/^(www|m|event|events|promotion|promo)\./, '');
+}

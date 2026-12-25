@@ -1,0 +1,14 @@
+node_modules/
+.env
+.DS_Store
+*.log
+
+# 내 컴퓨터에만 두는 것: DB·백업·시안·내부 문서(다른 앱 분석 캡처 포함)·만들어 낸 시험판
+data/
+backup/
+drafts/
+site/
+docs/*
+!docs/FEATURES.md
+!docs/ZONE_KINDS.md
+!docs/DEPLOY.md

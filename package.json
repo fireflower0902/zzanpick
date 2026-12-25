@@ -1,0 +1,13 @@
+{
+  "name": "jjanpick",
+  "version": "0.1.0",
+  "private": true,
+  "description": "짠픽 - 짠테크 정보·앱테크 랭킹·응모 이벤트·나눔 커뮤니티 (프로토타입)",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/server.js",
+    "crawl": "node --disable-warning=ExperimentalWarning server/crawler/run.js",
+    "reset": "rm -f data/jjanpick.db && npm run crawl"
+  }
+}

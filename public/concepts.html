@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>짠픽 UI 컨셉 시안 5종</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;600;700&family=IBM+Plex+Mono:wght@500;700&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --ink: #1B1D22; --mute: #6B7080; --line: #E4E6EC; --bg: #F7F8FA; font-family: 'Pretendard Variable', Pretendard, sans-serif; color: var(--ink); word-break: keep-all; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 48px 24px 96px; }
+  header.intro h1 { font-size: 34px; letter-spacing: -1px; margin: 0 0 10px; }
+  header.intro p { color: var(--mute); line-height: 1.7; max-width: 720px; margin: 0; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 8px; }
+  nav.toc a { text-decoration: none; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font-weight: 600; font-size: 14px; }
+  nav.toc a:focus-visible, button:focus-visible { outline: 2px solid #3A5BFF; outline-offset: 2px; }
+
+  section.concept { margin-top: 56px; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 32px; display: grid; grid-template-columns: 1fr 340px; gap: 36px; }
+  @media (max-width: 900px) { section.concept { grid-template-columns: 1fr; padding: 22px; } }
+  .tagline { font-size: 13px; font-weight: 700; color: var(--mute); }
+  .concept h2 { font-size: 28px; margin: 6px 0 8px; letter-spacing: -.6px; }
+  .concept .thesis { font-size: 16px; line-height: 1.7; margin: 0 0 20px; }
+  .meta { display: grid; grid-template-columns: 96px 1fr; gap: 10px 14px; font-size: 14px; line-height: 1.6; }
+  .meta dt { font-weight: 700; color: var(--mute); }
+  .meta dd { margin: 0; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sw { width: 72px; font-size: 11px; color: var(--mute); }
+  .sw i { display: block; height: 44px; border-radius: 10px; border: 1px solid rgba(0,0,0,.06); margin-bottom: 4px; }
+  .sw b { display: block; color: var(--ink); font-size: 12px; }
+  .mascot-row { display: flex; gap: 14px; align-items: flex-end; margin-top: 22px; flex-wrap: wrap; }
+  .mascot-row figure { margin: 0; text-align: center; font-size: 12px; color: var(--mute); }
+  .mascot-row figure.main svg { width: 150px; height: 150px; }
+  .mascot-row figure svg { width: 84px; height: 84px; display: block; margin: 0 auto 4px; }
+  .mascot-row figcaption b { display: block; color: var(--ink); font-size: 14px; }
+  .pros { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; line-height: 1.6; }
+  .pros div { background: var(--bg); border-radius: 12px; padding: 12px 14px; }
+  .pros b { display: block; margin-bottom: 2px; }
+
+  /* 폰 목업 공통 */
+  .phone { width: 320px; height: 640px; border-radius: 38px; border: 10px solid #111; overflow: hidden; position: relative; justify-self: center; box-shadow: 0 30px 60px rgba(20,20,40,.18); }
+  .phone .scr { height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+  .phone .body { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .phone .tabs { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 10px; text-align: center; padding: 8px 4px 12px; }
+  .phone .tabs span::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 6px; margin: 0 auto 3px; background: currentColor; opacity: .25; }
+  .phone .tabs span.on::before { opacity: 1; }
+
+  /* ── C1 코인 오락실 ── */
+  .c1 .scr { background: #F1F2FF; color: #121433; font-family: 'Pretendard Variable', sans-serif; }
+  .c1 .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 0; font-family: 'Jua'; font-size: 22px; color: #2B3BFF; }
+  .c1 .coinpill { font-family: 'Jua'; font-size: 15px; background: #121433; color: #FFC93C; border-radius: 999px; padding: 4px 12px; }
+  .c1 .hero { background: #2B3BFF; color: #fff; border-radius: 22px; padding: 14px; display: grid; grid-template-columns: 1fr 86px; align-items: center; box-shadow: 0 6px 0 #1A23B8; }
+  .c1 .hero h3 { font-family: 'Jua'; font-weight: 400; font-size: 22px; margin: 0; line-height: 1.2; }
+  .c1 .hero p { margin: 4px 0 0; font-size: 12px; opacity: .85; }
+  .c1 .xp { height: 10px; background: rgba(255,255,255,.25); border-radius: 6px; margin-top: 8px; overflow: hidden; }
+  .c1 .xp i { display: block; height: 100%; width: 66%; background: #FFC93C; }
+  .c1 .quest { background: #fff; border-radius: 16px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; border: 2px solid #121433; box-shadow: 0 4px 0 #121433; font-size: 13px; }
+  .c1 .quest b { font-family: 'Jua'; font-weight: 400; font-size: 15px; }
+  .c1 .quest .rw { margin-left: auto; font-family: 'Jua'; color: #FF6FA3; font-size: 15px; }
+  .c1 .quest.done { opacity: .55; box-shadow: none; }
+  .c1 .h { font-family: 'Jua'; font-size: 16px; margin-top: 4px; }
+  .c1 .tabs { background: #fff; color: #2B3BFF; border-top: 2px solid #121433; }
+
+  /* ── C2 다람쥐 숲 ── */
+  .c2 .scr { background: #EEF3E4; color: #2B2A22; }
+  .c2 .top { padding: 16px 14px 0; font-family: 'Gowun Batang'; font-weight: 700; font-size: 20px; display: flex; justify-content: space-between; }
+  .c2 .top small { font-family: 'Pretendard Variable'; font-size: 12px; font-weight: 600; color: #4E7A3A; align-self: center; }
+  .c2 .jar { background: #fff; border-radius: 26px 26px 18px 18px; padding: 14px; display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; }
+  .c2 .jar h3 { font-family: 'Gowun Batang'; font-size: 15px; margin: 0; font-weight: 400; color: #6B6450; }
+  .c2 .jar strong { font-family: 'Gowun Batang'; font-size: 28px; display: block; }
+  .c2 .jar p { margin: 2px 0 0; font-size: 12px; color: #4E7A3A; font-weight: 600; }
+  .c2 .leaf { background: #fff; border-radius: 4px 18px 4px 18px; padding: 10px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .c2 .leaf .dot { width: 22px; height: 22px; border-radius: 50%; background: #8A5A2B; flex: none; }
+  .c2 .leaf.done .dot { background: #4E7A3A; }
+  .c2 .leaf em { margin-left: auto; font-style: normal; font-size: 12px; color: #8A5A2B; font-weight: 700; }
+  .c2 .h { font-family: 'Gowun Batang'; font-weight: 700; font-size: 15px; margin-top: 4px; }
+  .c2 .tabs { background: #4E7A3A; color: #fff; }
+
+  /* ── C3 영수증 ── */
+  .c3 .scr { background: #E9E9E4; color: #1E1E1E; font-family: 'IBM Plex Sans KR'; }
+  .c3 .top { padding: 14px 14px 0; display: flex; justify-content: space-between; font-family: 'IBM Plex Mono'; font-weight: 700; font-size: 15px; letter-spacing: 1px; }
+  .c3 .receipt { background: #FBFBF7; padding: 16px 16px 14px; font-family: 'IBM Plex Mono'; font-size: 12px; position: relative; margin-bottom: 8px; }
+  .c3 .receipt::after { content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 7px; background: conic-gradient(from -45deg at top, #FBFBF7 90deg, #0000 0) 0 0 / 12px 100% repeat-x; }
+  .c3 .receipt .ttl { text-align: center; font-family: 'IBM Plex Sans KR'; font-weight: 700; font-size: 14px; }
+  .c3 .receipt .ln { display: flex; justify-content: space-between; padding: 3px 0; }
+  .c3 .receipt .ln.done span:first-child { text-decoration: line-through; color: #8A8A82; }
+  .c3 .receipt hr { border: 0; border-top: 1px dashed #B9B9B0; margin: 8px 0; }
+  .c3 .receipt .tot { font-size: 18px; font-weight: 700; }
+  .c3 .receipt .tot mark { background: #FFF35C; padding: 0 4px; }
+  .c3 .stamp { position: absolute; right: 12px; top: 36px; border: 2px solid #E23D28; color: #E23D28; font-family: 'IBM Plex Sans KR'; font-weight: 700; font-size: 12px; padding: 2px 6px; transform: rotate(-12deg); border-radius: 4px; }
+  .c3 .row { background: #FBFBF7; padding: 10px 12px; font-size: 12px; display: flex; justify-content: space-between; border-left: 4px solid #E23D28; }
+  .c3 .tabs { background: #1E1E1E; color: #FBFBF7; font-family: 'IBM Plex Mono'; }
+
+  /* ── C4 할인 스티커 ── */
+  .c4 .scr { background: #FFFFFF; color: #1A1A1A; }
+  .c4 .top { padding: 12px 14px 0; font-family: 'Black Han Sans'; font-size: 26px; color: #FF5A1F; display: flex; justify-content: space-between; align-items: center; }
+  .c4 .top small { font-family: 'Pretendard Variable'; font-size: 12px; background: #1A1A1A; color: #FFE14D; padding: 4px 10px; border-radius: 4px; font-weight: 800; }
+  .c4 .banner { background: #FF5A1F; color: #fff; border-radius: 14px; padding: 14px; position: relative; overflow: hidden; }
+  .c4 .banner h3 { font-family: 'Black Han Sans'; font-weight: 400; font-size: 24px; margin: 0; line-height: 1.15; }
+  .c4 .banner p { margin: 4px 0 0; font-size: 12px; font-weight: 700; }
+  .c4 .burst { position: absolute; right: -6px; top: -6px; width: 84px; height: 84px; background: #FFE14D; color: #E8112D; font-family: 'Black Han Sans'; display: grid; place-items: center; font-size: 18px; transform: rotate(12deg);
+    clip-path: polygon(50% 0, 61% 18%, 82% 10%, 80% 32%, 100% 40%, 84% 55%, 96% 76%, 74% 76%, 68% 98%, 50% 84%, 32% 98%, 26% 76%, 4% 76%, 16% 55%, 0 40%, 20% 32%, 18% 10%, 39% 18%); }
+  .c4 .tag { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border: 2px solid #1A1A1A; border-radius: 10px; padding: 10px 12px; font-size: 12px; position: relative; }
+  .c4 .tag b { font-size: 13px; }
+  .c4 .tag s { color: #999; font-size: 11px; }
+  .c4 .tag .p { font-family: 'Black Han Sans'; font-size: 20px; color: #E8112D; grid-row: span 2; align-self: center; }
+  .c4 .tag .one { position: absolute; left: -8px; top: -10px; background: #00B386; color: #fff; font-family: 'Black Han Sans'; font-size: 12px; padding: 2px 7px; border-radius: 999px; transform: rotate(-8deg); }
+  .c4 .tabs { background: #1A1A1A; color: #FFE14D; }
+
+  /* ── C5 새싹 미니멀 ── */
+  .c5 .scr { background: #FFFFFF; color: #13294B; }
+  .c5 .top { padding: 18px 18px 0; font-weight: 800; font-size: 17px; display: flex; justify-content: space-between; }
+  .c5 .top small { font-weight: 600; font-size: 13px; color: #8A94A6; }
+  .c5 .grow { background: #EAF2FF; border-radius: 24px; padding: 18px; text-align: center; }
+  .c5 .grow .big { font-weight: 800; font-size: 34px; letter-spacing: -1.2px; font-variant-numeric: tabular-nums; }
+  .c5 .grow p { margin: 2px 0 0; font-size: 13px; color: #5A6A85; }
+  .c5 .stages { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+  .c5 .stages i { width: 26px; height: 6px; border-radius: 3px; background: #C9D7EE; }
+  .c5 .stages i.on { background: #2FBF71; }
+  .c5 .item { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid #EEF1F6; font-size: 15px; }
+  .c5 .item .ck { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #C9D7EE; flex: none; }
+  .c5 .item.done .ck { background: #2FBF71; border-color: #2FBF71; }
+  .c5 .item em { margin-left: auto; font-style: normal; font-weight: 700; font-size: 14px; color: #2FBF71; }
+  .c5 .tabs { background: #fff; color: #13294B; border-top: 1px solid #EEF1F6; font-size: 11px; }
+
+  /* 비교표 */
+  .compare { margin-top: 56px; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 28px; overflow-x: auto; }
+  .compare h2 { margin: 0 0 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 760px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--mute); }
+  td .dots { letter-spacing: 2px; color: #3A5BFF; }
+  .pick { margin-top: 18px; background: #F1F4FF; border-radius: 16px; padding: 16px 18px; line-height: 1.7; font-size: 15px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .mascot-row figure.main svg { animation: bob 2.6s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-6px); } }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="intro">
+    <h1>짠픽 UI 컨셉 시안 5종</h1>
+    <p>컨셉마다 <b>짠테크 세계의 실제 소재 하나</b>에서 출발했어요. 오락실 동전, 다람쥐 도토리, 영수증, 마트 할인 스티커, 새싹. 각 시안에는 색상, 글꼴, 홈 화면 목업, 마스코트 캐릭터와 표정 3종(기본 · 응원 · 아쉬움)이 들어 있어요.</p>
+    <nav class="toc" aria-label="컨셉 목록">
+      <a href="#c1">① 코인 오락실</a><a href="#c2">② 다람쥐 도토리 숲</a><a href="#c3">③ 오늘의 영수증</a><a href="#c4">④ 할인 스티커 마트</a><a href="#c5">⑤ 새싹 미니멀</a><a href="#compare">비교·추천</a>
+    </nav>
+  </header>
+
+  <!-- ① -->
+  <section class="concept" id="c1">
+    <div>
+      <div class="tagline">① 게임처럼, 매일 퀘스트 깨듯이</div>
+      <h2>코인 오락실</h2>
+      <p class="thesis">짠테크를 "매일 깨는 퀘스트"로 바꿔요. 출석·만보기·퀴즈가 퀘스트 카드가 되고, 짠포인트는 오락실 코인처럼 짤랑 쌓여요. 굵은 테두리와 아래 그림자로 버튼을 '누르고 싶게' 만드는 게 핵심이에요.</p>
+      <dl class="meta">
+        <dt>타깃</dt><dd>2030, 게임·챌린지에 익숙한 사용자. 습관 형성(DAU)이 가장 강한 컨셉</dd>
+        <dt>색</dt><dd><div class="swatches">
+          <div class="sw"><i style="background:#2B3BFF"></i><b>#2B3BFF</b>코발트</div>
+          <div class="sw"><i style="background:#FFC93C"></i><b>#FFC93C</b>코인</div>
+          <div class="sw"><i style="background:#FF6FA3"></i><b>#FF6FA3</b>보상 핑크</div>
+          <div class="sw"><i style="background:#121433"></i><b>#121433</b>잉크</div>
+          <div class="sw"><i style="background:#F1F2FF"></i><b>#F1F2FF</b>배경</div></div></dd>
+        <dt>글꼴</dt><dd><span style="font-family:Jua;font-size:20px">주아 — 오늘 퀘스트 3개 남았어요</span><br>본문 Pretendard</dd>
+        <dt>대표 장면</dt><dd>퀘스트를 완료하면 코인이 화면 위 지갑으로 날아가며 숫자가 굴러 올라가요</dd>
+      </dl>
+      <div class="mascot-row" data-mascot="coin"></div>
+      <div class="pros"><div><b>👍 좋은 점</b>재미·중독성, 루틴 완료율을 올리기 좋음. 포인트·레벨 시스템과 궁합 최고</div><div><b>⚠️ 주의</b>정보량 많은 핫딜 목록에선 시끄러울 수 있음. 4060에겐 유치하게 보일 위험</div></div>
+    </div>
+    <div class="phone c1" aria-label="코인 오락실 홈 화면 예시"><div class="scr">
+      <div class="top">짠픽 <span class="coinpill">🪙 1,240</span></div>
+      <div class="body">
+        <div class="hero"><div><h3>오늘의 퀘스트<br>2 / 3 클리어!</h3><p>하나만 더 하면 보너스 30코인</p><div class="xp"><i></i></div></div><div data-mini="coin" data-exp="cheer"></div></div>
+        <div class="h">📜 남은 퀘스트</div>
+        <div class="quest done"><span>✅</span><div><b>토스 만보기</b><br>오전 완료</div><span class="rw">+5</span></div>
+        <div class="quest done"><span>✅</span><div><b>신한 쏠퀴즈</b><br>정답 확인 완료</div><span class="rw">+3</span></div>
+        <div class="quest"><span>🎯</span><div><b>모니모 젤리 받기</b><br>약 2분</div><span class="rw">+5</span></div>
+        <div class="h">⏰ 마감 임박 응모</div>
+        <div class="quest"><span>🎁</span><div><b>스타벅스 댓글 이벤트</b><br>D-DAY · 추첨</div><span class="rw">GO</span></div>
+      </div>
+      <div class="tabs"><span class="on">홈</span><span>핫딜</span><span>응모</span><span>랭킹</span><span>커뮤니티</span></div>
+    </div></div>
+  </section>
+
+  <!-- ② -->
+  <section class="concept" id="c2">
+    <div>
+      <div class="tagline">② 조금씩 모아 두는 즐거움</div>
+      <h2>다람쥐 도토리 숲</h2>
+      <p class="thesis">겨울을 대비해 도토리를 모으는 다람쥐는 짠테크 그 자체예요. 한 달 동안 번 돈이 유리병 속 도토리로 차오르고, 커뮤니티는 '숲속 이웃'이 돼요. 따뜻하고 차분해서 오래 봐도 피로하지 않아요.</p>
+      <dl class="meta">
+        <dt>타깃</dt><dd>3040 육아·살림하는 사용자, 꾸준히 모으는 성취감을 중요하게 여기는 사람</dd>
+        <dt>색</dt><dd><div class="swatches">
+          <div class="sw"><i style="background:#4E7A3A"></i><b>#4E7A3A</b>이끼</div>
+          <div class="sw"><i style="background:#8A5A2B"></i><b>#8A5A2B</b>도토리</div>
+          <div class="sw"><i style="background:#D9534F"></i><b>#D9534F</b>산딸기</div>
+          <div class="sw"><i style="background:#2B2A22"></i><b>#2B2A22</b>나무껍질</div>
+          <div class="sw"><i style="background:#EEF3E4"></i><b>#EEF3E4</b>새잎</div></div></dd>
+        <dt>글꼴</dt><dd><span style="font-family:'Gowun Batang';font-size:19px;font-weight:700">고운바탕 — 이번 달 도토리 23,400원</span><br>본문 Pretendard</dd>
+        <dt>대표 장면</dt><dd>수익 인증·적립을 기록할 때마다 유리병에 도토리가 하나씩 떨어져 쌓여요</dd>
+      </dl>
+      <div class="mascot-row" data-mascot="squirrel"></div>
+      <div class="pros"><div><b>👍 좋은 점</b>"모으기" 은유가 가장 직관적. 캐릭터 굿즈·이모티콘으로 확장하기 좋음</div><div><b>⚠️ 주의</b>핫딜처럼 급한 정보를 전달하는 긴장감은 약함. 강조색 사용 규칙이 필요</div></div>
+    </div>
+    <div class="phone c2" aria-label="다람쥐 도토리 숲 홈 화면 예시"><div class="scr">
+      <div class="top">짠픽 숲 <small>🌰 연속 12일</small></div>
+      <div class="body">
+        <div class="jar"><div data-mini="jar"></div><div><h3>12월에 모은 도토리</h3><strong>23,400원</strong><p>지난달보다 +3,100원</p></div></div>
+        <div class="h">오늘 주울 도토리</div>
+        <div class="leaf done"><span class="dot"></span>토스 만보기 <em>받았어요</em></div>
+        <div class="leaf done"><span class="dot"></span>네이버페이 영수증 <em>받았어요</em></div>
+        <div class="leaf"><span class="dot"></span>모니모 젤리 <em>약 2분</em></div>
+        <div class="h">이웃들의 나눔</div>
+        <div class="leaf"><span class="dot" style="background:#D9534F"></span>바나나우유 기프티콘 2장 · 추첨 <em>신청 9</em></div>
+        <div style="align-self:flex-end;margin-top:auto" data-mini="squirrel" data-exp="cheer"></div>
+      </div>
+      <div class="tabs"><span class="on">숲</span><span>핫딜</span><span>응모</span><span>랭킹</span><span>이웃</span></div>
+    </div></div>
+  </section>
+
+  <!-- ③ -->
+  <section class="concept" id="c3">
+    <div>
+      <div class="tagline">③ 숫자로 증명하는 짠테크</div>
+      <h2>오늘의 영수증</h2>
+      <p class="thesis">하루의 짠테크를 한 장의 영수증으로 보여 줘요. 챙긴 적립은 한 줄씩 찍히고, 맨 아래 합계가 "오늘 번 돈"이에요. 고정폭 숫자와 점선, 도장 표시로 정직하고 투명한 느낌을 줘요. 랭킹 산식을 공개하는 우리 서비스의 태도와도 맞아요.</p>
+      <dl class="meta">
+        <dt>타깃</dt><dd>가계부 쓰는 사람, 숫자로 확인해야 만족하는 실속파. 연령 불문</dd>
+        <dt>색</dt><dd><div class="swatches">
+          <div class="sw"><i style="background:#FBFBF7"></i><b>#FBFBF7</b>감열지</div>
+          <div class="sw"><i style="background:#1E1E1E"></i><b>#1E1E1E</b>인쇄 잉크</div>
+          <div class="sw"><i style="background:#E23D28"></i><b>#E23D28</b>도장 빨강</div>
+          <div class="sw"><i style="background:#FFF35C"></i><b>#FFF35C</b>형광펜</div>
+          <div class="sw"><i style="background:#E9E9E4"></i><b>#E9E9E4</b>계산대</div></div></dd>
+        <dt>글꼴</dt><dd><span style="font-family:'IBM Plex Mono';font-size:18px;font-weight:700">TOTAL ₩ 1,240</span> IBM Plex Mono (숫자)<br><span style="font-family:'IBM Plex Sans KR';font-weight:600">IBM Plex Sans KR — 본문</span></dd>
+        <dt>대표 장면</dt><dd>하루가 끝나면 영수증이 "지이익" 출력되고, 공유 버튼으로 인스타 스토리용 이미지가 만들어져요</dd>
+      </dl>
+      <div class="mascot-row" data-mascot="receipt"></div>
+      <div class="pros"><div><b>👍 좋은 점</b>공유 욕구 자극(영수증 이미지). 정보 밀도가 높아도 정돈돼 보임. 신뢰감</div><div><b>⚠️ 주의</b>자칫 차갑고 딱딱해 보임. 캐릭터와 도장 표시로 온기를 보충해야 함</div></div>
+    </div>
+    <div class="phone c3" aria-label="오늘의 영수증 홈 화면 예시"><div class="scr">
+      <div class="top">JJANPICK <span>12.22 (화)</span></div>
+      <div class="body">
+        <div class="receipt">
+          <div class="ttl">오늘의 짠테크 영수증</div>
+          <span class="stamp">출석 12일</span>
+          <hr>
+          <div class="ln done"><span>토스 만보기</span><span>₩ 40</span></div>
+          <div class="ln done"><span>신한 쏠퀴즈</span><span>₩ 10</span></div>
+          <div class="ln done"><span>네이버페이 영수증</span><span>₩ 50</span></div>
+          <div class="ln"><span>모니모 젤리 (대기)</span><span>₩ ---</span></div>
+          <div class="ln"><span>응모 2건 (발표 대기)</span><span>₩ ?</span></div>
+          <hr>
+          <div class="ln tot"><span>TOTAL</span><span><mark>₩ 100</mark></span></div>
+          <div class="ln" style="color:#8A8A82"><span>이번 달 누계</span><span>₩ 23,400</span></div>
+        </div>
+        <div class="row"><span>⏰ 스타벅스 댓글 이벤트</span><b>D-DAY</b></div>
+        <div class="row"><span>🔥 육개장 600g×5 무료배송</span><b>14,900</b></div>
+        <div style="display:flex;justify-content:flex-end" data-mini="receipt" data-exp="happy"></div>
+      </div>
+      <div class="tabs"><span class="on">TODAY</span><span>DEAL</span><span>EVENT</span><span>RANK</span><span>TALK</span></div>
+    </div></div>
+  </section>
+
+  <!-- ④ -->
+  <section class="concept" id="c4">
+    <div>
+      <div class="tagline">④ 놓치면 손해, 지금 당장</div>
+      <h2>할인 스티커 마트</h2>
+      <p class="thesis">마트 전단지와 1+1 스티커의 에너지를 그대로 가져와요. 모든 핫딜이 가격표 카드가 되고, 마감 임박엔 터지는 스티커가 붙어요. "지금 안 보면 손해"라는 긴박감이 가장 강한 컨셉이에요.</p>
+      <dl class="meta">
+        <dt>타깃</dt><dd>핫딜·최저가 헌터, 빠르게 훑어보고 바로 사러 가는 사용자</dd>
+        <dt>색</dt><dd><div class="swatches">
+          <div class="sw"><i style="background:#FF5A1F"></i><b>#FF5A1F</b>가격표 주황</div>
+          <div class="sw"><i style="background:#E8112D"></i><b>#E8112D</b>세일 빨강</div>
+          <div class="sw"><i style="background:#FFE14D"></i><b>#FFE14D</b>스티커 노랑</div>
+          <div class="sw"><i style="background:#00B386"></i><b>#00B386</b>1+1 민트</div>
+          <div class="sw"><i style="background:#1A1A1A"></i><b>#1A1A1A</b>매직펜</div></div></dd>
+        <dt>글꼴</dt><dd><span style="font-family:'Black Han Sans';font-size:22px;color:#E8112D">검은고딕 — 14,900원</span><br>본문 Pretendard</dd>
+        <dt>대표 장면</dt><dd>새 핫딜이 올라오면 가격표 카드가 "탁" 하고 붙는 스탬프 애니메이션</dd>
+      </dl>
+      <div class="mascot-row" data-mascot="tag"></div>
+      <div class="pros"><div><b>👍 좋은 점</b>핫딜·응모 클릭률 극대화. 한눈에 '싸다'가 전달됨</div><div><b>⚠️ 주의</b>계속 보면 피로하고 광고 앱처럼 보일 위험. 신뢰가 핵심인 랭킹 화면과 어울리지 않음</div></div>
+    </div>
+    <div class="phone c4" aria-label="할인 스티커 마트 홈 화면 예시"><div class="scr">
+      <div class="top">짠픽! <small>🔥 핫딜 43</small></div>
+      <div class="body">
+        <div class="banner"><h3>오늘 마감<br>응모 3건!</h3><p>스타벅스 · 배민 상품권 · 영화 관람권</p><div class="burst">D-0</div></div>
+        <div class="tag"><span class="one">무배</span><b>장순필 가마솥 육개장 600g×5</b><span class="p">14,900</span><span><s>19,800원</s> · 카카오</span></div>
+        <div class="tag"><span class="one">1+1</span><b>산도·하임·빅파이 과자 8봉</b><span class="p">13,250</span><span><s>17,600원</s> · 지마켓</span></div>
+        <div class="tag"><b>닭가슴살 햄 43g × 12봉</b><span class="p">11,300</span><span>톡딜 · 조회 477</span></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:auto" data-mini="tag" data-exp="cheer"></div>
+      </div>
+      <div class="tabs"><span class="on">홈</span><span>핫딜</span><span>응모</span><span>랭킹</span><span>커뮤니티</span></div>
+    </div></div>
+  </section>
+
+  <!-- ⑤ -->
+  <section class="concept" id="c5">
+    <div>
+      <div class="tagline">⑤ 신뢰감 있는 금융 앱처럼</div>
+      <h2>새싹 미니멀</h2>
+      <p class="thesis">하얀 화면, 넉넉한 여백, 큰 글씨. 장식은 덜어 내고 꾸준함이 자라는 새싹 하나만 둬요. 연속 출석이 이어질수록 씨앗 → 새싹 → 잎 → 꽃으로 자라요. 큰 글씨와 높은 대비 덕분에 4060도 편하게 써요.</p>
+      <dl class="meta">
+        <dt>타깃</dt><dd>전 연령. 특히 앱테크 수익 1위 연령대인 5060, 금융 앱에 익숙한 사용자</dd>
+        <dt>색</dt><dd><div class="swatches">
+          <div class="sw"><i style="background:#13294B"></i><b>#13294B</b>딥네이비</div>
+          <div class="sw"><i style="background:#2FBF71"></i><b>#2FBF71</b>새싹</div>
+          <div class="sw"><i style="background:#EAF2FF"></i><b>#EAF2FF</b>하늘</div>
+          <div class="sw"><i style="background:#8A94A6"></i><b>#8A94A6</b>안개</div>
+          <div class="sw"><i style="background:#FFFFFF"></i><b>#FFFFFF</b>흰색</div></div></dd>
+        <dt>글꼴</dt><dd><span style="font-weight:800;font-size:22px;letter-spacing:-1px">23,400원</span> Pretendard ExtraBold (숫자)<br>본문 Pretendard (크게, 16px 이상)</dd>
+        <dt>대표 장면</dt><dd>7일 연속 출석 때마다 새싹이 한 단계 자라는 짧은 성장 애니메이션</dd>
+      </dl>
+      <div class="mascot-row" data-mascot="sprout"></div>
+      <div class="pros"><div><b>👍 좋은 점</b>가장 신뢰감 있고 오래 써도 질리지 않음. 접근성·가독성 최고</div><div><b>⚠️ 주의</b>개성이 약해 다른 금융 앱과 비슷해 보일 수 있음. 새싹 캐릭터를 잘 써야 기억에 남음</div></div>
+    </div>
+    <div class="phone c5" aria-label="새싹 미니멀 홈 화면 예시"><div class="scr">
+      <div class="top">짠픽 <small>12월 22일</small></div>
+      <div class="body">
+        <div class="grow"><div data-mini="sprout" data-exp="happy" style="display:flex;justify-content:center"></div><div class="big">23,400원</div><p>이번 달 모은 돈 · 연속 출석 12일</p><div class="stages"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+        <div class="item done"><span class="ck"></span>토스 만보기<em>+40</em></div>
+        <div class="item done"><span class="ck"></span>신한 쏠퀴즈<em>+10</em></div>
+        <div class="item"><span class="ck"></span>모니모 젤리<em>2분</em></div>
+        <div class="item"><span class="ck"></span>스타벅스 이벤트 응모<em style="color:#E5484D">오늘 마감</em></div>
+      </div>
+      <div class="tabs"><span class="on">홈</span><span>핫딜</span><span>응모</span><span>랭킹</span><span>커뮤니티</span></div>
+    </div></div>
+  </section>
+
+  <section class="compare" id="compare">
+    <h2>한눈에 비교</h2>
+    <table>
+      <thead><tr><th>컨셉</th><th>캐릭터</th><th>습관 만들기</th><th>신뢰감</th><th>핫딜 긴박감</th><th>4060 친화</th><th>캐릭터 확장성</th></tr></thead>
+      <tbody>
+        <tr><td><b>① 코인 오락실</b></td><td>짠코 (동전 요정)</td><td class="dots">●●●●●</td><td class="dots">●●○○○</td><td class="dots">●●●○○</td><td class="dots">●●○○○</td><td class="dots">●●●●○</td></tr>
+        <tr><td><b>② 다람쥐 도토리 숲</b></td><td>다모 (다람쥐)</td><td class="dots">●●●●○</td><td class="dots">●●●●○</td><td class="dots">●●○○○</td><td class="dots">●●●●○</td><td class="dots">●●●●●</td></tr>
+        <tr><td><b>③ 오늘의 영수증</b></td><td>리시 (영수증)</td><td class="dots">●●●○○</td><td class="dots">●●●●●</td><td class="dots">●●●○○</td><td class="dots">●●●○○</td><td class="dots">●●●○○</td></tr>
+        <tr><td><b>④ 할인 스티커 마트</b></td><td>딱지 (가격표)</td><td class="dots">●●○○○</td><td class="dots">●●○○○</td><td class="dots">●●●●●</td><td class="dots">●●●○○</td><td class="dots">●●●○○</td></tr>
+        <tr><td><b>⑤ 새싹 미니멀</b></td><td>싹이 (새싹)</td><td class="dots">●●●○○</td><td class="dots">●●●●●</td><td class="dots">●●○○○</td><td class="dots">●●●●●</td><td class="dots">●●●○○</td></tr>
+      </tbody>
+    </table>
+    <div class="pick"><b>추천: ② 다람쥐 도토리 숲 + ③ 영수증의 장점 섞기.</b><br>
+      앱의 기본 톤과 캐릭터는 <b>다람쥐 '다모'</b>(모으기 은유, 따뜻함, 전 연령 호감, 이모티콘·굿즈 확장)로 가고,
+      하루를 마무리하는 <b>'오늘의 영수증' 공유 카드</b>를 대표 장면으로 넣는 조합을 추천해요.
+      핫딜 목록에서만 ④의 가격표 스타일을 일부 빌려 긴박감을 보완할 수 있어요.<br>
+      <span style="color:var(--mute);font-size:13px">점수는 기획 관점의 주관적 평가예요. 결정 전에 타깃 사용자 5~10명에게 목업을 보여 주고 선호도를 확인해 보길 권해요.</span></div>
+  </section>
+</div>
+
+<script>
+// ── 마스코트 SVG ─────────────────────────────────
+// exp: happy(기본) | cheer(응원) | sad(아쉬움)
+const eyes = (exp, x1, x2, y, color = '#222') => {
+  if (exp === 'happy') return `<path d="M${x1-5} ${y+1} q5 -6 10 0 M${x2-5} ${y+1} q5 -6 10 0" stroke="${color}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  if (exp === 'cheer') return `<circle cx="${x1}" cy="${y}" r="4" fill="${color}"/><path d="M${x2-5} ${y} h10" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="${x1+1.5}" cy="${y-1.5}" r="1.3" fill="#fff"/>`;
+  return `<circle cx="${x1}" cy="${y+1}" r="3.5" fill="${color}"/><circle cx="${x2}" cy="${y+1}" r="3.5" fill="${color}"/><path d="M${x1-6} ${y-5} l9 -4 M${x2+6} ${y-5} l-9 -4" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/>`;
+};
+const mouth = (exp, x, y, color = '#222') => exp === 'sad'
+  ? `<path d="M${x-6} ${y+4} q6 -6 12 0" stroke="${color}" stroke-width="3" fill="none" stroke-linecap="round"/>`
+  : exp === 'cheer' ? `<path d="M${x-8} ${y} q8 12 16 0 z" fill="#C2410C"/><path d="M${x-4} ${y+5} q4 3 8 0" fill="#FF8FA3"/>`
+  : `<path d="M${x-7} ${y} q7 8 14 0" stroke="${color}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+const cheeks = (x1, x2, y, c = '#FF8FA3') => `<ellipse cx="${x1}" cy="${y}" rx="5" ry="3" fill="${c}" opacity=".7"/><ellipse cx="${x2}" cy="${y}" rx="5" ry="3" fill="${c}" opacity=".7"/>`;
+const extra = (exp, x, y) => exp === 'cheer' ? `<path d="M${x} ${y} l3 7 7 1 -5 5 1 7 -6 -4 -6 4 1 -7 -5 -5 7 -1z" fill="#FFC93C" stroke="#E0A400" stroke-width="1"/>`
+  : exp === 'sad' ? `<path d="M${x+4} ${y+4} q4 7 0 10 q-4 -3 0 -10z" fill="#7CC4F2"/>` : '';
+
+const MASCOTS = {
+  coin: { name: '짠코', desc: '동전 요정. 퀘스트를 깨면 튀어나와 코인을 건네줘요', svg: exp => `
+    <svg viewBox="0 0 120 120" role="img" aria-label="동전 요정 짠코">
+      <ellipse cx="60" cy="112" rx="30" ry="5" fill="#000" opacity=".08"/>
+      <path d="M22 70 q-12 -4 -10 -16 M98 70 q12 -4 10 -16" stroke="#C99600" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <circle cx="60" cy="62" r="42" fill="#FFC93C" stroke="#C99600" stroke-width="4"/>
+      <circle cx="60" cy="62" r="32" fill="none" stroke="#E0A400" stroke-width="2.5" stroke-dasharray="4 4"/>
+      <path d="M48 104 v8 M72 104 v8" stroke="#C99600" stroke-width="6" stroke-linecap="round"/>
+      ${eyes(exp, 46, 74, 56)}${cheeks(38, 82, 68)}${mouth(exp, 60, 72)}${extra(exp, 92, 10)}
+      <path d="M56 22 q4 -10 10 -4" stroke="#C99600" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>` },
+  squirrel: { name: '다모', desc: '다람쥐. "다 모아"에서 따온 이름. 도토리(=포인트)를 볼에 가득 모아요', svg: exp => `
+    <svg viewBox="0 0 120 120" role="img" aria-label="다람쥐 다모">
+      <ellipse cx="58" cy="113" rx="32" ry="5" fill="#000" opacity=".08"/>
+      <path d="M86 100 C120 96 118 40 96 36 C80 34 78 56 92 60 C104 64 100 84 82 86 Z" fill="#B97A3E" stroke="#8A5A2B" stroke-width="3"/>
+      <path d="M95 44 c8 4 8 14 2 18" stroke="#E7C49A" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="54" cy="86" rx="26" ry="24" fill="#B97A3E" stroke="#8A5A2B" stroke-width="3"/>
+      <ellipse cx="54" cy="92" rx="15" ry="15" fill="#F3DDBF"/>
+      <path d="M30 34 l-4 -16 14 8 M74 34 l6 -16 -14 8" fill="#B97A3E" stroke="#8A5A2B" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="52" cy="50" r="27" fill="#B97A3E" stroke="#8A5A2B" stroke-width="3"/>
+      <ellipse cx="52" cy="60" rx="17" ry="12" fill="#F3DDBF"/>
+      ${eyes(exp, 41, 63, 46)}${cheeks(33, 71, 58, '#E8836B')}
+      <ellipse cx="52" cy="56" rx="3.5" ry="2.5" fill="#4A2E14"/>
+      ${mouth(exp, 52, 62, '#4A2E14')}
+      <g transform="translate(42 84)"><ellipse cx="12" cy="13" rx="9" ry="10" fill="#C98A47" stroke="#6B4320" stroke-width="2"/><path d="M2 8 q10 -10 20 0 z" fill="#6B4320"/><path d="M12 -1 v4" stroke="#6B4320" stroke-width="2.5" stroke-linecap="round"/></g>
+      ${extra(exp, 6, 12)}
+    </svg>` },
+  receipt: { name: '리시', desc: '영수증 요정. 하루의 적립을 꼼꼼히 기록하고 도장을 찍어 줘요', svg: exp => `
+    <svg viewBox="0 0 120 120" role="img" aria-label="영수증 요정 리시">
+      <ellipse cx="60" cy="114" rx="28" ry="5" fill="#000" opacity=".08"/>
+      <path d="M30 12 h60 v88 l-6 6 -6 -6 -6 6 -6 -6 -6 6 -6 -6 -6 6 -6 -6 -6 6 -6 -6 z" fill="#FBFBF7" stroke="#1E1E1E" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M40 72 h40 M40 80 h28 M40 88 h34" stroke="#B9B9B0" stroke-width="3" stroke-linecap="round"/>
+      <path d="M74 80 h6" stroke="#1E1E1E" stroke-width="3" stroke-linecap="round"/>
+      ${eyes(exp, 48, 72, 36, '#1E1E1E')}${cheeks(41, 79, 48)}${mouth(exp, 60, 50, '#1E1E1E')}
+      <path d="M30 58 q-14 2 -16 -10 M90 58 q14 2 16 -10" stroke="#1E1E1E" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="rotate(-14 96 96)"><rect x="82" y="88" width="30" height="16" rx="3" fill="none" stroke="#E23D28" stroke-width="2.5"/><text x="97" y="100" font-size="10" text-anchor="middle" fill="#E23D28" font-weight="700" font-family="IBM Plex Sans KR, sans-serif">짠!</text></g>
+      ${extra(exp, 92, 6)}
+    </svg>` },
+  tag: { name: '딱지', desc: '가격표. 핫딜을 발견하면 이마에 할인율이 번쩍 떠요', svg: exp => `
+    <svg viewBox="0 0 120 120" role="img" aria-label="가격표 캐릭터 딱지">
+      <ellipse cx="62" cy="114" rx="30" ry="5" fill="#000" opacity=".08"/>
+      <path d="M34 18 h52 a6 6 0 0 1 6 6 v62 l-32 22 -32 -22 v-62 a6 6 0 0 1 6 -6z" fill="#FF5A1F" stroke="#B83A0E" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="60" cy="30" r="5" fill="#fff" stroke="#B83A0E" stroke-width="2.5"/>
+      <path d="M60 25 q-6 -16 8 -20" stroke="#1A1A1A" stroke-width="2" fill="none"/>
+      <rect x="40" y="40" width="40" height="14" rx="7" fill="#FFE14D"/><text x="60" y="51" font-size="11" text-anchor="middle" fill="#E8112D" font-family="Black Han Sans, sans-serif">${exp === 'sad' ? '품절' : '-50%'}</text>
+      ${eyes(exp, 48, 72, 66, '#fff')}${mouth(exp, 60, 78, '#fff')}${cheeks(40, 80, 76, '#FFC2A8')}
+      ${extra(exp, 92, 4)}
+    </svg>` },
+  sprout: { name: '싹이', desc: '새싹. 연속 출석·꾸준함에 따라 씨앗 → 새싹 → 잎 → 꽃으로 자라요', svg: exp => `
+    <svg viewBox="0 0 120 120" role="img" aria-label="새싹 캐릭터 싹이">
+      <ellipse cx="60" cy="113" rx="28" ry="5" fill="#000" opacity=".08"/>
+      <path d="M60 46 C60 30 60 26 60 22" stroke="#1F9D57" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M60 30 C44 30 34 18 36 8 C50 6 60 16 60 30Z" fill="#2FBF71" stroke="#1F9D57" stroke-width="3"/>
+      <path d="M60 26 C74 26 84 14 82 4 C68 2 60 12 60 26Z" fill="#5ED595" stroke="#1F9D57" stroke-width="3"/>
+      <path d="M26 78 C26 54 42 42 60 42 C78 42 94 54 94 78 C94 98 80 108 60 108 C40 108 26 98 26 78Z" fill="#F6E7C8" stroke="#13294B" stroke-width="3"/>
+      ${eyes(exp, 48, 72, 72, '#13294B')}${cheeks(40, 80, 84)}${mouth(exp, 60, 86, '#13294B')}
+      ${extra(exp, 92, 40)}
+    </svg>` },
+};
+
+for (const row of document.querySelectorAll('[data-mascot]')) {
+  const m = MASCOTS[row.dataset.mascot];
+  row.innerHTML = `<figure class="main">${m.svg('happy')}<figcaption><b>${m.name}</b></figcaption></figure>
+    <figure>${m.svg('cheer')}<figcaption>응원</figcaption></figure>
+    <figure>${m.svg('sad')}<figcaption>아쉬움</figcaption></figure>
+    <p style="flex-basis:100%;margin:6px 0 0;font-size:13px;color:var(--mute)">${m.desc}</p>`;
+}
+for (const el of document.querySelectorAll('[data-mini]')) {
+  const key = el.dataset.mini;
+  if (key === 'jar') {
+    el.innerHTML = `<svg viewBox="0 0 90 100" width="86" height="96" role="img" aria-label="도토리가 70% 찬 유리병">
+      <rect x="22" y="4" width="46" height="12" rx="4" fill="#8A5A2B"/>
+      <path d="M18 18 h54 q8 0 8 10 v58 q0 10 -10 10 h-50 q-10 0 -10 -10 v-58 q0 -10 8 -10z" fill="#F4F8EC" stroke="#8FA67E" stroke-width="3"/>
+      ${Array.from({ length: 14 }, (_, i) => { const x = 22 + (i % 5) * 11 + (Math.floor(i / 5) % 2) * 5, y = 84 - Math.floor(i / 5) * 12; return `<ellipse cx="${x + 4}" cy="${y}" rx="5" ry="6" fill="#B97A3E"/><path d="M${x - 1} ${y - 3} q5 -5 10 0z" fill="#6B4320"/>`; }).join('')}
+    </svg>`;
+  } else {
+    el.innerHTML = MASCOTS[key].svg(el.dataset.exp || 'happy').replace('<svg ', '<svg width="78" height="78" ');
+  }
+}
+</script>
+</body>
+</html>
