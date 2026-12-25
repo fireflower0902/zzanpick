@@ -1,1 +1,1 @@
-export { registerAdmin } from '../shim/admin.js';
+export * from '../shim/admin.js';

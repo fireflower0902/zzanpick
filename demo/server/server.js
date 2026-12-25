@@ -2,7 +2,7 @@
 import { createServer } from '../shim/http.js';
 import { readFile } from '../shim/fs-promises.js';
 import { gzipSync } from '../shim/zlib.js';
-import { join, dirname, extname, normalize } from '../shim/path.js';
+import { join, dirname, extname, normalize, sep } from '../shim/path.js';
 import { fileURLToPath } from '../shim/url.js';
 import { randomBytes, randomInt } from '../shim/crypto.js';
 
@@ -13,7 +13,7 @@ const { runCrawl } = await import('./crawler/crawl.js');
 const { jjanScore } = await import('./crawler/clean.js');
 const { runWatch } = await import('./crawler/watch.js');
 const { runOpenList } = await import('./crawler/openlist.js');
-const { registerAdmin } = await import('./admin.js');
+const { registerAdmin, startAdmin, movedAdmin } = await import('./admin.js');
 const { registerEvents } = await import('./events.js');
 const { registerSpend } = await import('./spend.js');
 const { registerZone } = await import('./zone.js');
@@ -22,7 +22,7 @@ const { registerAccount } = await import('./account.js');
 const { rewardFeed, registerRewards } = await import('./rewards.js');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PUBLIC = join(ROOT, 'public');
+const PUBLIC = join(ROOT, 'public'), ADMIN = join(ROOT, 'admin');
 const PORT = +(process.env.PORT || 5173);
 const CRAWL_MIN = +(process.env.CRAWL_INTERVAL_MIN || 15);
 
@@ -117,7 +117,8 @@ route('GET', '/api/home', ({ req }) => {
     }
   }
   const lastCrawl = db.prepare('SELECT MAX(finished_at) t FROM crawl_runs WHERE error IS NULL').get().t;
-  return { rewards, hot, topApps, posts, keywordHits, lastCrawl };
+  const announce = db.prepare('SELECT id, text, link FROM announcements WHERE off_at IS NULL AND from_day <= ? AND until_day >= ? ORDER BY id DESC LIMIT 1').get(today(), today()) || null; // 운영자가 올린 공지 한 줄
+  return { rewards, hot, topApps, posts, keywordHits, lastCrawl, announce };
 });
 
 // ── 핫딜·적립 피드 ─────────────────────────────────
@@ -146,7 +147,7 @@ route('GET', '/api/deals', ({ query }) => {
 });
 
 // ── 이벤트·응모함·알림함 (server/events.js) ────────
-const { push, onNotice } = registerEvents({ route, need, str, currentUser, requireUser, today, POINTS });
+const { push, onNotice, preview, metaOf } = registerEvents({ route, need, str, currentUser, requireUser, today, POINTS });
 
 // ── 앱테크 루틴 ── '사용 중'으로 표시한 앱을 매일 체크하는 목록
 const kstDay = n => new Date(Date.now() + 9 * 3600_000 + n * 86400000).toISOString().slice(0, 10);
@@ -442,7 +443,7 @@ route('GET', '/api/ranking/users', () => ({
 }));
 
 // ── 관리 ───────────────────────────────────────────
-const ctx = { route, need, currentUser, requireUser, addPoints, POINTS, str, today, runCrawl, push, onNotice };
+const ctx = { route, need, currentUser, requireUser, addPoints, POINTS, str, today, runCrawl, push, onNotice, preview, metaOf };
 registerAccount(ctx); registerLife(ctx); registerRewards(ctx);
 registerSpend(ctx);
 ctx.zone = registerZone(ctx);
@@ -453,10 +454,17 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 
 const gz = new Map();
-const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+// 운영자가 글쓰기를 멈춘 회원: 남에게 보이는 글·댓글·제보·신고만 막고, 본인 기록(가계부, 응모함)은 그대로 쓴다
+const PUBLIC_WRITE = /^\/api\/(posts|posts\/\d+\/comments|sori|reports|events|events\/\d+\/fix|apps\/\d+\/ratings|zone|zone\/\d+\/(notes|traits|check))$/;
+const checkStopped = req => { const u = currentUser(req), s = u && db.prepare('SELECT stopped_until d, stop_reason r FROM users WHERE id = ?').get(u.id); need(!s?.d || s.d <= today(), 403, `${s?.d > '2030' ? '' : `${s?.d}까지 `}글을 올릴 수 없어요. 이유: ${s?.r || '운영 규칙'}`); };
+const SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
+const ADMIN_SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'" };
+/** 고객 서버와 운영자 서버가 같은 처리를 쓰되, 서로의 API와 파일은 열리지 않는다 */
+const serve = isAdmin => async (req, res) => {
+  const url = new URL(req.url, 'http://x'), safe = isAdmin ? ADMIN_SAFE : SAFE;
   try {
     if (url.pathname.startsWith('/api/')) {
+      need(url.pathname.startsWith('/api/admin/') === isAdmin, 404, 'Not found');
       const r = routes.find(r => r.method === req.method && r.re.test(url.pathname));
       need(r, 404, 'Not found');
       const m = url.pathname.match(r.re);
@@ -467,25 +475,28 @@ const server = createServer(async (req, res) => {
         for await (const chunk of req) { raw += chunk; if (raw.length > 50_000) throw new HttpError(413, '요청이 너무 커요'); }
         try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, 'JSON 형식 오류'); }
       }
-      const data = await r.handler({ req, params, body, query: Object.fromEntries(url.searchParams) });
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      if (!isAdmin && req.method === 'POST' && PUBLIC_WRITE.test(url.pathname)) checkStopped(req);
+      const data = await r.handler({ req, res, params, body, query: Object.fromEntries(url.searchParams) });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...safe });
       return res.end(JSON.stringify(data));
     }
-    let file = normalize(join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
-    if (!file.startsWith(PUBLIC)) throw new HttpError(403, 'Forbidden');
-    let buf;
-    try { buf = await readFile(file); } catch { file = join(PUBLIC, 'index.html'); buf = await readFile(file); } // SPA fallback
-    const type = MIME[extname(file)] || 'application/octet-stream', head = { 'Content-Type': type, 'Cache-Control': file.includes('/vendor/') ? 'public, max-age=2592000' : 'no-cache' };
+    if (!isAdmin && /^\/admin(\W|$)/i.test(url.pathname)) { const to = movedAdmin(req, url); need(to, 404, 'Not found'); res.writeHead(302, { Location: to }); return res.end(); }
+    let name; try { name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname); } catch { throw new HttpError(400, '주소를 다시 확인해 주세요'); }
+    let file, buf; // 운영자 서버는 admin/ 을 먼저 찾고, 미리보기에 쓰는 고객 화면 파일은 public/ 에서 읽는다
+    for (const dir of isAdmin ? [ADMIN, PUBLIC] : [PUBLIC]) { file = normalize(join(dir, name)); need(file === dir || file.startsWith(dir + sep), 403, 'Forbidden'); try { buf = await readFile(file); break; } catch { /* 다음 폴더 */ } }
+    if (!buf) { need(!isAdmin, 404, '없는 주소예요'); file = join(PUBLIC, 'index.html'); buf = await readFile(file); } // SPA fallback
+    const type = MIME[extname(file)] || 'application/octet-stream', head = { 'Content-Type': type, 'Cache-Control': file.includes('/vendor/') ? 'public, max-age=2592000' : 'no-cache', ...safe };
     if (buf.length > 1024 && /text|json|svg/.test(type) && /gzip/.test(req.headers['accept-encoding'] || '')) { if (gz.get(file)?.n !== buf.length || !file.includes('/vendor/')) gz.set(file, { n: buf.length, b: gzipSync(buf) }); buf = gz.get(file).b; head['Content-Encoding'] = 'gzip'; head.Vary = 'Accept-Encoding'; }
     res.writeHead(200, head);
     res.end(buf);
   } catch (e) {
     const status = e.status || 500;
     if (status === 500) console.error(e);
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...safe });
     res.end(JSON.stringify({ error: status === 500 ? '서버 오류가 발생했어요' : e.message }));
   }
-});
+};
+const server = createServer(serve(false)); startAdmin(serve(true));
 
 server.listen(PORT, () => {
   console.log(`짠픽 서버 실행 중 → http://localhost:${PORT}`);

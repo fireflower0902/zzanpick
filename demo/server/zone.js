@@ -171,7 +171,7 @@ export function registerZone({ route, need, currentUser, requireUser, addPoints,
     rejudge(Number(r.lastInsertRowid));
     return { id: Number(r.lastInsertRowid) };
   });
-  return { // 운영자 화면이 쓰는 것
+  return { rejudge, // 운영자 화면이 쓰는 것
     pending: () => db.prepare(`SELECT p.*, u.nickname FROM places p LEFT JOIN users u ON u.id = p.created_by WHERE p.review = 'pending' ORDER BY p.id`).all().map(p => shape(p)),
     decide: (id, ok) => { const p = db.prepare(`SELECT * FROM places WHERE id = ? AND review = 'pending'`).get(+id); need(p, 404, '이미 처리한 제보예요'); db.prepare('UPDATE places SET review = ? WHERE id = ?').run(ok ? 'approved' : 'rejected', p.id); rejudge(p.id); if (ok && p.created_by) { addPoints(p.created_by, 5); push?.(p.created_by, 'reward', `pl:${p.id}`, '짠내존 제보가 올라갔어요 +5P', p.name, `#/zone?id=${p.id}`); } return { ok: true }; },
   };

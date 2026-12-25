@@ -5,6 +5,8 @@ import { tag } from './icons.js';
 import { postRow, BOARD } from './rows.js';
 import { writeSheet } from './more.js';
 import { fixedView } from './life.js';
+import { spendIcon } from './spend-icons.js';
+import { guessCat, readSpend } from './spend-text.js';
 
 const mdk = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
 const short = n => n >= 100000 ? `${Math.round(n / 10000)}만` : n >= 10000 ? `${(n / 10000).toFixed(1).replace('.0', '')}만` : n.toLocaleString();
@@ -14,20 +16,51 @@ export const spendTabs = on => pageTabs('무지출', [['#/spend', '내 기록', 
 export function viewSpend(q, sec) { return sec === 'fixed' ? fixedView(spendTabs('fixed')) : sec === 'challenge' ? challengeView() : sec === 'sori' ? soriView(q) : recordView(q); }
 
 // ── 적기 ──
-export function spendSheet(day, done, cats = ['식비', '배달', '카페', '편의점', '교통', '쇼핑', '생활', '기타']) {
-  let cat = '';
-  openSheet(`<h3>${day === todayKST() ? '오늘' : mdk(day)} 쓴 돈</h3><form class="form"><div class="amt"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액" autofocus required><b>원</b></div>
-    <div class="opts" aria-label="금액 더하기">${[1000, 5000, 10000].map(n => `<button type="button" class="opt" data-plus="${n}">+${n.toLocaleString()}</button>`).join('')}</div>
-    <fieldset class="fg" style="margin:0"><legend>어디에 썼어요?</legend><div class="opts">${cats.map(c => `<button type="button" class="opt" data-c="${c}" aria-pressed="false">${c}</button>`).join('')}</div></fieldset>
-    <label>메모 <input name="memo" maxlength="40" placeholder="안 적어도 돼요"></label><button class="btn">적기</button></form>`, el => {
-    const f = el.querySelector('form'), val = () => +f.amount.value.replace(/\D/g, '') || 0, put = n => { f.amount.value = n ? n.toLocaleString() : ''; };
-    f.amount.oninput = () => put(val());
-    el.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => put(val() + +b.dataset.plus));
-    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cat = b.dataset.c; el.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    onSubmit(f, async () => { if (!cat) throw new Error('어디에 썼는지 골라 주세요'); const r = await api('/spend', { body: { day, amount: val(), category: cat, memo: f.memo.value } }); closeSheet();
-      toast(r.total > r.goal ? `하루 목표보다 ${won(r.total - r.goal)} 더 썼어요` : `적었어요. 목표까지 ${won(r.goal - r.total)} 남았어요`, { label: '하나 더', run: () => spendSheet(day, done, cats) }); done(); });
+const CATS = ['식비', '배달', '카페', '편의점', '교통', '쇼핑', '생활', '기타'], plus = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), WD = '일월화수목금토';
+const dayName = d => { const t = todayKST(); return d === t ? '오늘' : d === plus(t, -1) ? '어제' : d === plus(t, -2) ? '그제' : mdk(d); };
+const catGrid = on => `<div class="ct" role="group" aria-label="분류">${CATS.map(c => `<button type="button" data-c="${c}" aria-pressed="${c === on}">${spendIcon(c, 34)}<span>${c}</span></button>`).join('')}</div>`;
+const said = r => r.total > r.goal ? `${dayName(r.day)} 목표보다 ${won(r.total - r.goal)} 더 썼어요` : `${dayName(r.day)} 목표까지 ${won(r.goal - r.total)} 남았어요`;
+/** 쓴 돈 적기·고치기. log를 주면 고치기 */
+export function spendSheet(day, done, info = {}, log = null) {
+  const often = info.often || [], mine = Object.fromEntries([...often].reverse().map(o => [o.memo, o.category])), t = todayKST(), min = log?.day < plus(t, -31) ? log.day : plus(t, -31); let cat = log?.category || '', chose = !!log, many = false, n = 0;
+  openSheet(`<div class="sheet-h"><h3>${log ? '기록 고치기' : '쓴 돈 적기'}</h3>${log ? '' : '<button type="button" class="link-btn" id="mode"></button>'}</div>
+    <div class="dy" role="group" aria-label="날짜">${[t, plus(t, -1), plus(t, -2)].map(d => `<button type="button" class="opt" data-d="${d}">${dayName(d)}</button>`).join('')}<label class="opt" id="dl"><span>다른 날</span><input type="date" id="dd" min="${min}" max="${t}" aria-label="다른 날짜 고르기"></label></div>
+    <div id="bd"></div>`, el => {
+    const $ = q => el.querySelector(q), bd = $('#bd'), num = i => +i.value.replace(/\D/g, '') || 0;
+    const paintDay = () => { el.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === day)); const far = ![...el.querySelectorAll('[data-d]')].some(b => b.dataset.d === day); $('#dl').classList.toggle('on', far); $('#dl span').textContent = far ? `${mdk(day)}(${WD[new Date(day).getUTCDay()]})` : '다른 날'; $('#dd').value = day; };
+    el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { day = b.dataset.d; paintDay(); }); $('#dd').onchange = e => { if (e.target.value && e.target.value >= min && e.target.value <= t) day = e.target.value; paintDay(); }; paintDay();
+    const finish = (r, stay) => { n += r.ids?.length || 1; done(); if (!stay) { closeSheet(); toast(`${n > 1 ? `${n}건 적었어요. ` : ''}${said(r)}`); } };
+    // 한 건씩
+    const one = () => { many = false; if ($('#mode')) $('#mode').textContent = '여러 개 한 번에 적기';
+      bd.innerHTML = `<form class="form"><div class="amt"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액" value="${log ? log.amount.toLocaleString() : ''}" required><b>원</b></div>
+        <div class="opts" aria-label="금액 더하기">${[1000, 5000, 10000].map(v => `<button type="button" class="opt" data-plus="${v}">+${v.toLocaleString()}</button>`).join('')}<button type="button" class="opt" id="c0">지우기</button></div>
+        ${often.length && !log ? `<fieldset class="fg" style="margin:0"><legend>자주 적는 것 <small>누르면 채워져요</small></legend><div class="oft">${often.map((o, i) => `<button type="button" data-o="${i}">${spendIcon(o.category, 26)}<span>${esc(o.memo)}</span><i class="num">${won(o.amount)}</i></button>`).join('')}</div></fieldset>` : ''}
+        <label>무엇에 썼어요? <input name="memo" maxlength="40" autocomplete="off" placeholder="예: 국밥, 버스 (안 적어도 돼요)" value="${esc(log?.memo || '')}"></label>
+        <fieldset class="fg" style="margin:0"><legend>분류 <small id="gs"></small></legend>${catGrid(cat)}</fieldset>
+        <p class="dim" id="lg" role="status" hidden></p>
+        <div class="sheet-f stick">${log ? '<button type="button" class="btn ghost" id="del">지우기</button><button class="btn">고치기</button>' : '<button type="button" class="btn ghost" id="more">적고 하나 더</button><button class="btn">적기</button>'}</div></form>`;
+      const f = bd.querySelector('form'), put = v => { f.amount.value = v ? v.toLocaleString() : ''; }, setCat = (c, by) => { cat = c; bd.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === c)); $('#gs').textContent = by && c ? '적은 말을 보고 골랐어요' : ''; };
+      f.amount.oninput = () => put(num(f.amount)); bd.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => put(num(f.amount) + +b.dataset.plus)); $('#c0').onclick = () => { put(0); f.amount.focus(); };
+      bd.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { chose = true; setCat(b.dataset.c); }); f.memo.oninput = () => { if (chose) return; setCat(guessCat(f.memo.value, mine), true); }; // 직접 고른 분류는 바꾸지 않는다
+      bd.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const o = often[b.dataset.o]; put(o.amount); f.memo.value = o.memo; chose = true; setCat(o.category); });
+      const send = async stay => { if (!num(f.amount)) { f.amount.focus(); throw new Error('얼마 썼는지 적어 주세요'); } if (!cat) throw new Error('분류를 골라 주세요'); const r = await api(log ? '/spend/' + log.id : '/spend', { body: { day, amount: num(f.amount), category: cat, memo: f.memo.value } });
+        if (log) { closeSheet(); toast('고쳤어요'); return done(); } finish(r, stay);
+        if (stay) { const l = $('#lg'); l.hidden = false; l.innerHTML = `<b>${esc(f.memo.value.trim() || cat)} ${won(num(f.amount))}</b> 적었어요. ${esc(said(r))}`; put(0); f.memo.value = ''; chose = false; setCat(''); f.amount.focus(); } };
+      onSubmit(f, () => send(false)); $('#more')?.addEventListener('click', act(() => send(true))); $('#del')?.addEventListener('click', () => removeLog(log.id, done)); if (!log) f.amount.focus(); };
+    // 한 줄로 여러 개: 글을 읽어 바로 아래에 나눠 보여 주고, 눌러서 분류를 바꾼다
+    const multi = () => { many = true; $('#mode').textContent = '하나씩 적기'; let rows = [];
+      bd.innerHTML = `<form class="form"><label>쉼표나 줄바꿈으로 나눠 적어 주세요 <textarea name="text" rows="3" placeholder="점심 국밥 8천원, 커피 1500, 버스 1,500"></textarea></label><div id="rd"></div><div class="sheet-f stick"><button class="btn" disabled>적기</button></div></form>`;
+      const f = bd.querySelector('form'), rd = $('#rd'), go = f.querySelector('.sheet-f .btn'), paint = () => { const ok = rows.length && rows.every(x => x.amount && x.category), sum = rows.reduce((a, x) => a + x.amount, 0);
+        rd.innerHTML = rows.map((x, i) => `<div class="rdl"><span>${x.category ? spendIcon(x.category, 26) : ''}<b>${esc(x.memo || '이름 없음')}</b></span><b class="num ${x.amount ? '' : 'hot'}">${x.amount ? won(x.amount) : '얼마인지 적어 주세요'}</b><select data-i="${i}" aria-label="${esc(x.memo)} 분류"><option value="">분류 고르기</option>${CATS.map(c => `<option ${c === x.category ? 'selected' : ''}>${c}</option>`).join('')}</select></div>`).join('');
+        go.disabled = !ok; go.textContent = !rows.length ? '적기' : ok ? `${rows.length}건, ${won(sum)} 적기` : rows.some(x => !x.amount) ? '값이 빠진 것이 있어요' : '분류를 골라 주세요'; rd.querySelectorAll('select').forEach(s => s.onchange = () => { rows[s.dataset.i].category = own[rows[s.dataset.i].memo] = s.value; paint(); }); }, own = {};
+      f.text.oninput = () => { rows = readSpend(f.text.value, { ...mine, ...own }); paint(); }; onSubmit(f, async () => finish(await api('/spend', { body: { day, items: rows } }))); f.text.focus(); };
+    $('#mode')?.addEventListener('click', () => many ? one() : multi()); one();
   });
 }
+/** 지우고 되돌리기 */
+const removeLog = act(async (id, done) => { await api('/spend/' + id, { method: 'DELETE' }); closeSheet(); done(); toast('지웠어요', { label: '되돌리기', run: act(async () => { await api('/spend/undo', { body: {} }); done(); }) }); });
+const logRow = l => `<button class="lg-r" data-log="${l.id}">${spendIcon(l.category, 32)}<span><b>${esc(l.memo || l.category)}</b><small>${l.memo ? esc(l.category) : ''}${l.saved ? `${l.memo ? ' · ' : ''}<i class="sv">평균보다 ${won(l.saved)} 덜 씀</i>` : ''}</small></span><b class="num">${won(l.amount)}</b></button>`;
+const bindLogs = (root, d) => root.querySelectorAll('[data-log]').forEach(b => b.onclick = () => { const l = d.logs.find(x => x.id === +b.dataset.log); spendSheet(l.day, redraw, d, l); });
 /** 0원으로 마감: 축하하고, 원하면 짠소리에 인증 글을 올린다 */
 export const closeZero = act(async (day, done) => {
   const r = await api('/spend/zero', { body: { day } }); buzz(); done();
@@ -37,13 +70,13 @@ export const closeZero = act(async (day, done) => {
 });
 function daySheet(d, day) {
   const logs = d.logs.filter(l => l.day === day), x = d.days[day];
-  openSheet(`<h3>${mdk(day)}</h3>${logs.length ? `<div>${logs.map(l => `<div class="lgs"><span>${esc(l.category)}${l.memo ? `<small>${esc(l.memo)}</small>` : ''}${l.saved ? `<small class="sv">평균보다 ${won(l.saved)} 덜 씀</small>` : ''}</span><b class="num">${won(l.amount)}</b><button class="link-btn" data-del="${l.id}" aria-label="${esc(l.category)} ${won(l.amount)} 지우기">지우기</button></div>`).join('')}</div>`
+  openSheet(`<h3>${mdk(day)}</h3>${logs.length ? `<div>${logs.map(logRow).join('')}</div>`
     : x?.zero ? `<div class="cheer">${mascotFace('happy', 84)}<p class="lead">한 푼도 안 쓴 날이에요.</p></div>` : '<p class="lead">아직 적은 것이 없어요.</p>'}
     <div class="sheet-f">${x?.zero ? '<button class="btn ghost" id="un">0원 마감 취소</button>' : !logs.length ? '<button class="btn ghost" id="zr">0원으로 마감</button>' : ''}<button class="btn" id="ad">쓴 돈 적기</button></div>`, el => {
-    el.querySelectorAll('[data-del]').forEach(b => b.onclick = act(async () => { await api('/spend/' + b.dataset.del, { method: 'DELETE' }); closeSheet(); toast('지웠어요'); redraw(); }));
+    bindLogs(el, d);
     el.querySelector('#un')?.addEventListener('click', act(async () => { await api('/spend/zero', { body: { day, on: false } }); closeSheet(); redraw(); }));
     el.querySelector('#zr')?.addEventListener('click', () => closeZero(day, redraw));
-    el.querySelector('#ad').onclick = () => spendSheet(day, redraw, d.cats);
+    el.querySelector('#ad').onclick = () => spendSheet(day, redraw, d);
   });
 }
 
@@ -67,15 +100,25 @@ async function recordView(q) {
     ${head}${line}${pv ? `<p class="box-n">${now ? `지난달 ${+d.today.slice(8)}일까지보다` : `${+d.prev.month.slice(5)}월보다`} <b>${won(Math.abs(pv))}</b> ${pv > 0 ? '덜 썼어요' : '더 썼어요'}</p>` : ''}
     <div class="sum" style="margin-top:16px">${B && now ? `<div><b class="num">${won(s.total)}</b><span>이번 달 쓴 돈</span></div>` : ''}${d.fixed.n && now ? `<div><b class="num"><a href="#/spend/fixed">${won(d.fixed.total)}</a></b><span>고정비 ${d.fixed.n}개</span></div>` : ''}<div><b class="num">${s.zero}일</b><span>0원으로 산 날</span></div><div><b class="num">${s.low}일</b><span>목표 안에 쓴 날</span></div><div><b class="num">${s.streak}일</b><span>이어 가는 중${s.best > s.streak ? ` (최고 ${s.best})` : ''}</span></div>${s.held ? `<div><b class="num">${won(s.held)}</b><span>안 사고 참은 돈</span></div>` : ''}</div>
     ${now ? `<div class="hm-b"><button class="btn ghost" id="z0" ${d.days[d.today] ? 'disabled' : ''}>${d.days[d.today]?.zero ? '오늘 0원 마감함' : '0원으로 마감'}</button><button class="btn" id="ad">쓴 돈 적기</button></div>` : ''}
+    ${now && d.missed?.length ? `<div class="mis"><b>${d.missed.length > 1 ? `${d.missed.length}일을 빠뜨렸어요` : `${dayName(d.missed[0])} 기록이 없어요`}</b>${d.missed.map(x => `<div><span>${dayName(x)}${dayName(x) === mdk(x) ? '' : ` <small>${mdk(x)}</small>`}</span><button class="btn ghost sm" data-mz="${x}">0원이었어요</button><button class="btn ghost sm" data-ma="${x}">쓴 돈 적기</button></div>`).join('')}</div>` : ''}
     <div class="cal">${[...'일월화수목금토'].map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(first)}${Array.from({ length: n }, (_, i) => cell(i + 1)).join('')}</div>
     <p class="key"><span><i style="background:var(--y)"></i>0원</span><span><i style="background:#DCEAFE"></i>목표 안</span><span><i style="background:var(--r-2)"></i>목표 넘음</span><span><i style="background:var(--fill)"></i>기록 없음</span></p><p class="dim" style="margin:4px 0 0">하루 목표는 ${won(d.goal)}이에요 <button class="link-btn" id="gl">바꾸기</button></p>
-    ${d.by_cat?.length ? `<section class="sec"><h2>어디에 썼나</h2><div class="cats">${d.by_cat.map(([k, v]) => `<div><div class="lbl"><span>${k}</span><span class="num">${won(v)}</span></div><div class="bar"><i style="width:${v / top * 100}%"></i></div></div>`).join('')}</div></section>` : ''}
+    ${d.by_cat?.length ? `<section class="sec"><h2>어디에 썼나</h2><div class="cats">${d.by_cat.map(([k, v]) => `<button data-cat="${k}" aria-pressed="false">${spendIcon(k, 30)}<span><span class="lbl"><span>${k}</span><span class="num">${won(v)}</span></span><span class="bar"><i style="width:${v / top * 100}%"></i></span></span></button>`).join('')}</div></section>
+    <section class="sec" id="ls"></section>` : ''}
     ${!state.me ? `<section class="sec">${empty('적은 기록은 나만 볼 수 있어요', '닉네임을 정하면 바로 쓸 수 있어요.', '<button class="btn" id="lg">닉네임으로 시작하기</button>', 'zero')}</section>` : ''}`;
+  // 적은 것 모두 보기: 날짜별로 묶고, 위의 분류를 누르면 그것만 남긴다. 줄을 누르면 고칠 수 있다
+  const ls = $view.querySelector('#ls'); let only = '', all = false;
+  const list = () => { if (!ls) return; const l = d.logs.filter(x => !only || x.category === only), show = all ? l : l.slice(0, 15), by = {}; for (const x of show) (by[x.day] ||= []).push(x);
+    ls.innerHTML = `<div class="sec-h"><h2>${only || '적은 것'} <small class="num">${l.length}건, ${won(l.reduce((a, x) => a + x.amount, 0))}</small></h2>${only ? '<button class="link-btn" id="oa">전체 보기</button>' : '<button class="link-btn" id="cs">엑셀로 받기</button>'}</div>${Object.entries(by).map(([k, v]) => `<div class="lg-d"><p><b>${mdk(k)} (${WD[new Date(k).getUTCDay()]})</b><span class="num">${won(v.reduce((a, x) => a + x.amount, 0))}</span></p>${v.map(logRow).join('')}</div>`).join('')}${l.length > show.length ? `<button class="btn ghost wide" id="al">${l.length - show.length}건 더 보기</button>` : ''}`;
+    bindLogs(ls, d); ls.querySelector('#al')?.addEventListener('click', () => { all = true; list(); }); ls.querySelector('#oa')?.addEventListener('click', () => pick('')); ls.querySelector('#cs')?.addEventListener('click', () => { const q = v => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [['날짜', '분류', '메모', '금액'], ...d.logs.map(x => [x.day, x.category, x.memo, x.amount])].map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `짠픽 가계부 ${d.month}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }); };
+  const pick = c => { only = only === c ? '' : c; all = false; $view.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cat === only)); list(); };
+  list(); $view.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => pick(b.dataset.cat));
+  $view.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => spendSheet(b.dataset.ma, redraw, d)); $view.querySelectorAll('[data-mz]').forEach(b => b.onclick = act(async () => { await api('/spend/zero', { body: { day: b.dataset.mz } }); toast(`${dayName(b.dataset.mz)}는 0원으로 적었어요`); redraw(); }));
   const go = k => location.hash = '#/spend?month=' + step(k);
   $view.querySelector('#pv').onclick = () => go(-1); $view.querySelector('#nx').onclick = () => go(1);
   $view.querySelector('#lg')?.addEventListener('click', loginSheet);
   $view.querySelector('#z0')?.addEventListener('click', () => requireLogin() && closeZero(d.today, redraw));
-  $view.querySelector('#ad')?.addEventListener('click', () => requireLogin() && spendSheet(d.today, redraw, d.cats));
+  $view.querySelector('#ad')?.addEventListener('click', () => requireLogin() && spendSheet(d.today, redraw, d));
   $view.querySelectorAll('[data-day]').forEach(b => b.onclick = () => requireLogin() && daySheet(d, b.dataset.day));
   $view.querySelector('#bg')?.addEventListener('click', () => requireLogin() && budgetSheet(d));
   $view.querySelector('#gl').onclick = () => requireLogin() && openSheet(`<h3>하루에 얼마까지 쓸까요?</h3><p class="lead">이 금액 안에 쓴 날은 저지출로 쳐요.</p><form class="form"><div class="amt"><input name="g" inputmode="numeric" value="${d.goal.toLocaleString()}" aria-label="하루 목표" autofocus><b>원</b></div><div class="opts">${[5000, 10000, 15000, 20000].map(v => `<button type="button" class="opt" data-g="${v}">${v.toLocaleString()}</button>`).join('')}</div><button class="btn">저장</button></form>`, el => {

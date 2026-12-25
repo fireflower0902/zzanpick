@@ -30,7 +30,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
   };
   // 단서를 어디서 얻었는지(카페, 앱 등)는 운영자만 본다. 출처 표시가 조건인 공개 목록만 앱에 알린다
   const SELECT = `SELECT e.id, e.kind, CASE WHEN e.source = 'openlist' THEN e.source END source, e.title, e.host, e.benefit, e.method, e.deadline, e.announce_date, e.announce_url, e.winners, e.summary, e.link,
-      e.conditions, e.review, e.hidden, e.created_by, e.posted_at, e.reviewed_at, u.nickname AS reporter,
+      e.conditions, e.review, e.hidden, e.pinned, e.created_by, e.posted_at, e.reviewed_at, u.nickname AS reporter,
       ee.status AS my_status, ee.memo AS my_memo, ee.remind AS my_remind, ee.prize_name, ee.prize_value, ee.received, ee.claim_by, ee.use_by, ee.used, ee.updated_at AS my_updated,
       (SELECT COUNT(*) FROM event_entries x WHERE x.event_id = e.id AND x.status IN ('entered','won','lost')) AS entry_count,
       (SELECT COUNT(*) FROM event_entries x WHERE x.event_id = e.id) AS save_count,
@@ -38,7 +38,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     FROM events e LEFT JOIN event_entries ee ON ee.event_id = e.id AND ee.user_id = ? LEFT JOIN users u ON u.id = e.created_by`;
   const shape = (e, samples, t) => {
     const c = classify(e, samples.get(e.id) || []);
-    return { ...e, ...c, created_by: undefined, is_mine: undefined, conditions: list(e.conditions), stage: stageOf(e, t), is_new: !!e.reviewed_at && kst(e.reviewed_at) === t };
+    return { ...e, ...c, review: ['draft', 'scheduled'].includes(e.review) ? 'pending' : e.review, created_by: undefined, is_mine: undefined, conditions: list(e.conditions), stage: stageOf(e, t), is_new: !!e.reviewed_at && kst(e.reviewed_at) === t };
   };
   const kst = iso => new Date(Date.parse(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z') + 9 * 3600_000).toISOString().slice(0, 10);
 
@@ -56,7 +56,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
 
   const live = (uid, t) => {
     const samples = samplesByEvent();
-    return db.prepare(`${SELECT} WHERE e.hidden = 0 AND (e.review = 'approved' OR (e.created_by = ? AND e.review = 'pending'))`).all(t, uid, uid).map(e => shape(e, samples, t));
+    return db.prepare(`${SELECT} WHERE e.hidden = 0 AND (e.review = 'approved' OR (e.created_by = ? AND e.review IN ('pending','draft','scheduled')))`).all(t, uid, uid).map(e => shape(e, samples, t));
   };
 
   // ── 필터 ── 같은 항목 안은 "또는", 항목끼리는 "그리고"
@@ -105,11 +105,12 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     };
   });
 
-  route('GET', '/api/events/meta', () => ({
+  const metaOf = () => ({
     platforms: PLATFORMS.map(([key, label]) => ({ key, label })), actions: ACTIONS.map(([key, , , ]) => ({ key, label: key })),
     prizes: PRIZES.map(([key, label]) => ({ key, label })), times: TIME_BUCKETS.map(([key, label]) => ({ key, label })),
     methods: METHOD.map(k => ({ key: k, label: k === '전원' ? '전원 증정' : k })), sorts: SORTS.map(([key, label]) => ({ key, label })), fix_fields: FIX_FIELDS,
-  }));
+  });
+  route('GET', '/api/events/meta', metaOf);
 
   // 오늘 현황: 새로 올라온 · 오늘 마감 · 오늘 발표
   route('GET', '/api/events/board', ({ req }) => {
@@ -118,6 +119,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     const open = all.filter(e => !e.deadline || e.deadline >= t);
     const mine = all.filter(e => e.stage);
     return { today: t, open: open.length, fresh: open.filter(e => e.is_new).length, closing: open.filter(e => e.deadline === t).length, announce: all.filter(e => e.announce_date === t).length,
+      pinned: open.filter(e => e.pinned && !['waiting', 'check', 'won', 'done'].includes(e.stage)).slice(0, 3),
       quick: open.filter(e => !e.my_status && !e.needs_buy && (e.sec == null || e.sec <= 180)).sort(SORTERS.pick).slice(0, 5),
       closing_soon: open.filter(e => !['waiting', 'check', 'won', 'done'].includes(e.stage) && e.deadline && e.deadline <= addDays(t, 2)).sort(SORTERS.closing).slice(0, 5),
       check: mine.filter(e => e.stage === 'check').length, todo: mine.filter(e => e.stage === 'todo').length };
@@ -258,11 +260,11 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     need(!INVITE.test(link), 400, '초대·추천인 링크는 올릴 수 없어요. 코드를 뺀 공식 페이지 주소를 넣어 주세요');
     const date = (v, name) => { need(!v || DATE.test(v), 400, `${name} 형식이 올바르지 않아요`); return v || null; };
     const deadline = date(body.deadline, '마감일'), announce = date(body.announce_date, '발표일');
-    const dup = db.prepare(`SELECT title FROM events WHERE (link IN (?,?) OR found_link IN (?,?)) AND review IN ('approved','pending') LIMIT 1`).get(link, raw, link, raw);
+    const dup = db.prepare(`SELECT title FROM events WHERE (link IN (?,?) OR found_link IN (?,?)) AND review IN ('approved','pending','draft','scheduled') LIMIT 1`).get(link, raw, link, raw);
     need(!dup, 409, `이미 올라온 이벤트예요: ${dup?.title}`);
     // 주소는 달라도 같은 이벤트일 수 있다. 막지는 않고 한 번 되묻는다
     if (!body.sure) {
-      const near = db.prepare(`SELECT title FROM events WHERE review IN ('approved','pending') AND kind = 'event' AND (deadline IS NULL OR deadline >= ?)`).all(today()).find(e => likeness(e.title, body.title || '') >= 0.7);
+      const near = db.prepare(`SELECT title FROM events WHERE review IN ('approved','pending','draft','scheduled') AND kind = 'event' AND (deadline IS NULL OR deadline >= ?)`).all(today()).find(e => likeness(e.title, body.title || '') >= 0.7);
       need(!near, 409, `비슷한 이벤트가 이미 있어요: ${near?.title}`);
     }
     // 올라간 제보가 20건을 넘으면 하루 50건까지
@@ -312,5 +314,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     for (const k of Object.keys(NOTICE_TYPES)) if (k in body) p[k] = !!body[k];
     db.prepare('UPDATE users SET notice_prefs = ? WHERE id = ?').run(JSON.stringify(p), u.id); return { prefs: p };
   });
-  return { push, refreshNotices, onNotice: f => hooks.push(f) };
+  /** 운영자 미리보기: 아직 저장하지 않은 내용을 고객 화면이 받는 모양으로 만든다 */
+  const preview = f => { const t = today(), e = shape({ id: 0, kind: 'event', source: null, hidden: 0, review: 'approved', reporter: null, my_status: null, my_memo: null, my_remind: null, entry_count: 0, save_count: 0, today_visits: 0, reviewed_at: new Date().toISOString(), posted_at: new Date().toISOString(), announce_url: null, ...f }, new Map(), t); return { event: { ...e, removed: false }, similar: [], today: t, my_fix: [] }; };
+  return { push, preview, metaOf, refreshNotices, onNotice: f => hooks.push(f) };
 }

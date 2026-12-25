@@ -52,27 +52,36 @@ export function registerSpend({ route, need, currentUser, requireUser, addPoints
 
   route('GET', '/api/spend', ({ req, query }) => {
     const u = currentUser(req), t = today(); const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : t.slice(0, 7);
-    if (!u) return { today: t, month, goal: 10000, cats: SPEND_CATS, days: {}, logs: [], stats: null, budget: null, fixed: { n: 0, total: 0 } };
+    if (!u) return { today: t, month, goal: 10000, cats: SPEND_CATS, days: {}, logs: [], stats: null, budget: null, fixed: { n: 0, total: 0 }, often: [], missed: [] };
     const from = month + '-01', to = month + '-31', days = daysOf(u.id, from, to), g = goalOf(u.id), v = Object.values(days), h = held(u.id), s = streaks(u.id);
     const logs = db.prepare('SELECT id, day, amount, category, memo, place_id, saved FROM spend_logs WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC, id DESC').all(u.id, from, to);
     const cat = {}; for (const l of logs) cat[l.category] = (cat[l.category] || 0) + l.amount;
     // 지난달과 견주기: 이번 달이면 지난달 같은 날짜까지, 지난 달이면 그 전달 전체
     const pm = add(from, -1).slice(0, 7), cut = month === t.slice(0, 7) ? pm + t.slice(7) : pm + '-31', pv = db.prepare('SELECT COUNT(*) n, SUM(CASE WHEN day <= ? THEN amount ELSE 0 END) s FROM spend_logs WHERE user_id = ? AND day BETWEEN ? AND ?').get(cut, u.id, pm + '-01', pm + '-31');
     const f = fixedOf(u.id), B = db.prepare('SELECT month_budget b FROM users WHERE id = ?').get(u.id).b, sum = logs.reduce((a, l) => a + l.amount, 0), td = days[t]?.total || 0;
-    return { today: t, month, goal: g, budget: B == null ? null : month === t.slice(0, 7) ? pace(B, sum - td, td, t) : { budget: B, left: B - sum }, prev: pv.n ? { month: pm, spent: pv.s || 0 } : null, fixed: { n: f.length, total: f.reduce((a, x) => a + x.amount, 0) }, cats: SPEND_CATS, days, logs, by_cat: Object.entries(cat).sort((a, b) => b[1] - a[1]),
+    // 자주 적는 것: 석 달 안에 같은 이름으로 적은 것. 값은 가장 최근에 적은 것을 쓴다
+    const often = db.prepare(`SELECT memo, category, amount, n FROM (SELECT memo, category, amount, COUNT(*) OVER (PARTITION BY memo, category) n, ROW_NUMBER() OVER (PARTITION BY memo, category ORDER BY day DESC, id DESC) r FROM spend_logs WHERE user_id = ? AND memo IS NOT NULL AND place_id IS NULL AND day > ?) WHERE r = 1 ORDER BY n DESC, memo LIMIT 8`).all(u.id, add(t, -90));
+    // 빠뜨린 날: 처음 적은 날 뒤로, 오늘 앞 사흘 가운데 아무것도 없는 날
+    const first = db.prepare('SELECT MIN(day) d FROM (SELECT MIN(day) day FROM spend_logs WHERE user_id = $u UNION ALL SELECT MIN(day) FROM spend_zero WHERE user_id = $u)').get({ $u: u.id }).d, near = daysOf(u.id, add(t, -3), t), missed = first ? [-1, -2, -3].map(i => add(t, i)).filter(d => d > first && !near[d]) : [];
+    return { today: t, month, often, missed, goal: g, budget: B == null ? null : month === t.slice(0, 7) ? pace(B, sum - td, td, t) : { budget: B, left: B - sum }, prev: pv.n ? { month: pm, spent: pv.s || 0 } : null, fixed: { n: f.length, total: f.reduce((a, x) => a + x.amount, 0) }, cats: SPEND_CATS, days, logs, by_cat: Object.entries(cat).sort((a, b) => b[1] - a[1]),
       stats: { zero: v.filter(x => x.total === 0).length, low: v.filter(x => x.total > 0 && x.total <= g).length, over: v.filter(x => x.total > g).length, total: v.reduce((a, x) => a + x.total, 0), streak: s.cur, best: s.best, held: h.s, held_n: h.c } };
   });
   const okDay = d => { const t = today(); const x = d || t; need(DAY.test(x) && x <= t && x >= add(t, -31), 400, '오늘부터 한 달 전까지만 적을 수 있어요'); return x; };
+  const okItem = b => { const amount = Math.round(+b?.amount); need(Number.isFinite(amount) && amount > 0 && amount <= 100_000_000, 400, '쓴 돈을 적어 주세요'); need(SPEND_CATS.includes(b.category), 400, '어디에 썼는지 골라 주세요'); return [amount, b.category, b.memo ? String(b.memo).trim().slice(0, 40) || null : null]; };
+  const room = (uid, day, n) => need(db.prepare('SELECT COUNT(*) c FROM spend_logs WHERE user_id = ? AND day = ?').get(uid, day).c + n <= 50, 400, '하루에 50건까지 적을 수 있어요');
+  const dayTotal = (uid, day) => ({ day, total: db.prepare('SELECT COALESCE(SUM(amount), 0) s FROM spend_logs WHERE user_id = ? AND day = ?').get(uid, day).s, goal: goalOf(uid) });
+  const unzero = (uid, day) => db.prepare('DELETE FROM spend_zero WHERE user_id = ? AND day = ?').run(uid, day);
+  // 한 건이면 { amount, category, memo }, 여러 건이면 { items: [...] }. 여러 건은 하나라도 틀리면 아무것도 적지 않는다
   route('POST', '/api/spend', ({ req, body }) => {
-    const u = requireUser(req), day = okDay(body.day), amount = Math.round(+body.amount);
-    need(Number.isFinite(amount) && amount > 0 && amount <= 100_000_000, 400, '쓴 돈을 적어 주세요'); need(SPEND_CATS.includes(body.category), 400, '어디에 썼는지 골라 주세요');
-    need(db.prepare('SELECT COUNT(*) c FROM spend_logs WHERE user_id = ? AND day = ?').get(u.id, day).c < 50, 400, '하루에 50건까지 적을 수 있어요');
-    db.prepare('DELETE FROM spend_zero WHERE user_id = ? AND day = ?').run(u.id, day);
-    const r = db.prepare('INSERT INTO spend_logs (user_id, day, amount, category, memo) VALUES (?,?,?,?,?)').run(u.id, day, amount, body.category, body.memo ? String(body.memo).trim().slice(0, 40) || null : null);
-    const total = db.prepare('SELECT SUM(amount) s FROM spend_logs WHERE user_id = ? AND day = ?').get(u.id, day).s;
-    return { id: Number(r.lastInsertRowid), total, goal: goalOf(u.id) };
+    const u = requireUser(req), day = okDay(body.day), many = Array.isArray(body.items); need(!many || (body.items.length && body.items.length <= 20), 400, '한 번에 20건까지 적을 수 있어요');
+    const rows = (many ? body.items : [body]).map(okItem); room(u.id, day, rows.length); unzero(u.id, day);
+    const ins = db.prepare('INSERT INTO spend_logs (user_id, day, amount, category, memo) VALUES (?,?,?,?,?)'), ids = rows.map(r => Number(ins.run(u.id, day, ...r).lastInsertRowid));
+    return { id: ids[0], ids, ...dayTotal(u.id, day) };
   });
-  route('DELETE', '/api/spend/:id', ({ req, params }) => { const u = requireUser(req); need(db.prepare('DELETE FROM spend_logs WHERE id = ? AND user_id = ?').run(+params.id, u.id).changes, 404, '이미 지운 기록이에요'); return { ok: true }; });
+  const trash = new Map(); // 되돌리기용: 사람마다 마지막에 지운 것 하나를 10분 동안 갖고 있는다
+  route('DELETE', '/api/spend/:id', ({ req, params }) => { const u = requireUser(req), x = db.prepare('SELECT * FROM spend_logs WHERE id = ? AND user_id = ?').get(+params.id, u.id); need(x, 404, '이미 지운 기록이에요'); db.prepare('DELETE FROM spend_logs WHERE id = ?').run(x.id); trash.set(u.id, { x, at: Date.now() }); for (const [k, v] of trash) if (v.at < Date.now() - 600_000) trash.delete(k); return { ok: true, ...dayTotal(u.id, x.day) }; });
+  route('POST', '/api/spend/undo', ({ req }) => { const u = requireUser(req), t = trash.get(u.id); need(t && t.at > Date.now() - 600_000, 404, '되돌릴 기록이 없어요'); trash.delete(u.id); const { x } = t; unzero(u.id, x.day);
+    db.prepare('INSERT INTO spend_logs (user_id, day, amount, category, memo, place_id, saved, created_at) VALUES (?,?,?,?,?,?,?,?)').run(u.id, x.day, x.amount, x.category, x.memo, x.place_id, x.saved, x.created_at); return dayTotal(u.id, x.day); });
   route('POST', '/api/spend/zero', ({ req, body }) => {
     const u = requireUser(req), day = okDay(body.day);
     if (body.on === false) { db.prepare('DELETE FROM spend_zero WHERE user_id = ? AND day = ?').run(u.id, day); return { on: false }; }
@@ -84,6 +93,13 @@ export function registerSpend({ route, need, currentUser, requireUser, addPoints
   route('POST', '/api/spend/budget', ({ req, body }) => {
     const u = requireUser(req), b = body.budget == null || body.budget === '' ? null : Math.round(+body.budget); need(b == null || (b >= 10_000 && b <= 100_000_000), 400, '1만원부터 1억원 사이로 정해 주세요');
     db.prepare('UPDATE users SET month_budget = ? WHERE id = ?').run(b, u.id); return { budget: b };
+  });
+  // 고치기. 짠내존에서 먹은 기록이면 아낀 돈도 달라진 만큼 고친다
+  route('POST', '/api/spend/:id', ({ req, params, body }) => {
+    const u = requireUser(req), x = db.prepare('SELECT * FROM spend_logs WHERE id = ? AND user_id = ?').get(+params.id, u.id); need(x, 404, '이미 지운 기록이에요');
+    const [amount, category, memo] = okItem(body), day = !body.day || body.day === x.day ? x.day : okDay(body.day); if (day !== x.day) { room(u.id, day, 1); unzero(u.id, day); }
+    const saved = x.saved == null ? null : Math.max(0, x.saved + x.amount - amount) || null; db.prepare('UPDATE spend_logs SET day = ?, amount = ?, category = ?, memo = ?, saved = ? WHERE id = ?').run(day, amount, category, memo, saved, x.id);
+    return dayTotal(u.id, day);
   });
 
   // ── 챌린지 ──
