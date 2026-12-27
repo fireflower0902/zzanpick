@@ -23,18 +23,18 @@ export function accountOf(raw) {
 const SNS_HOST = /(^|\.)(instagram|youtube|facebook|twitter|x|threads|tiktok)\.(com|net)$|youtu\.be$|(^|\.)(naver|kakao)\.(com|me)$|forms\.gle$|google\.com$/;
 // 주최 측이 아니라 이용자들이 글을 쓰는 곳, 파일 공유·성인 사이트: 지도에 넣지 않는다
 const NOT_HOST = /(^|\.)(inven|dmitory|muko|eomisae|itssa|orbi|theqoo|instiz|dcinside|fmkorea|ruliweb|clien|quasarzone|damoang|82cook|bobaedream|mlbpark|ygosu|humoruniv|todayhumor|etoland|slrclub|dogdrip|arca|extmovie|cobak|coinpan|gasengi|ilbe|pgr21|hygall|nate|zum|korcham-?bbs|bigfile|filenori|filejo|filecity|fileis|wedisk|yesfile|applefile|megafile|sharebox|bomtv|ondisk)\.|disk\d*\.|webhard|torrent|toon\d|sub(s|title)s?\.|(^|[.-])av(subs|dbs?|mov|gle|xxx|see|nori)\d*\.|jjtv|19(tv|sora)|yadong|sora(net)?\./i;
-export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) && !SNS_HOST.test(u.hostname) && !NOT_HOST.test(u.hostname) && !/\.github\.io$|eventhouse|formlow|moaform|linktr\.ee|walla\.my|tally\.so|typeform|surveymonkey|opentest|litt\.ly|smore\.im|office\.com|cafe24\.com$|cdninstagram|fbcdn|coupang|11st|gmarket|auction\.co|aliexpress|(^|\.)temu\.|bit\.ly|me2\.|url\.kr|vo\.la|han\.gl|cafe\.(naver|daum)|ppomppu/.test(u.hostname); } catch { return false; } };
+export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) && !SNS_HOST.test(u.hostname) && !NOT_HOST.test(u.hostname) && !/\.github\.io$|\.tistory\.com$|eventhouse|formlow|moaform|linktr\.ee|walla\.my|tally\.so|typeform|surveymonkey|opentest|litt\.ly|smore\.im|office\.com|cafe24\.com$|cdninstagram|fbcdn|coupang|11st|gmarket|auction\.co|aliexpress|(^|\.)temu\.|bit\.ly|me2\.|url\.kr|vo\.la|han\.gl|cafe\.(naver|daum)|ppomppu/.test(u.hostname); } catch { return false; } };
 
 /** 지도에 넣지 않을 곳: 한글이 없는 해외 행사 일정, 도박·불법 공유, 할인만 올리는 의원 광고, 당첨자 명단 */
 const NEWS = /신문|일보|뉴스|방송|저널|매거진|트리뷴|타임[스즈]|미디어$|news|press|journal|daily|ytn/i; // 기사 제목의 '퀴즈'·'경품'은 이벤트가 아니다
 export const hollow = b => b.n <= 2 && /(모두|전체|더)\s*보기\s*$|^\S{0,6}\s*이벤트\s*([\d+\s]*|규약|작성하기|바로\s*가기|게시판|목록|안내)\s*$|보상\s*요청\s*$/.test(b.sample || ''); // 메뉴 글자만 걸린 곳: 게시판은 맞지만 지금 글이 없다
-export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label);
+export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|비아그라|시알리스|발기부전|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label);
 const strip = h => h.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
 /** 같은 사이트를 여는 다른 주소: 인증서가 www.에만 있거나 http로만 열리는 곳이 많다. 인증서 오류를 무시하고 열지는 않는다 */
 export const doors = raw => { const u = new URL(raw), h = u.hostname, sub = h.replace(/^www\./, '') !== root(h), w = sub ? [] : [/^www\./.test(h) ? h.slice(4) : 'www.' + h]; return [...w.map(x => `https://${x}/`), `http://${h}/`, ...w.map(x => `http://${x}/`)].filter(x => x !== raw); };
 async function front(start) {
-  let first = null; for (const u of [start, ...doors(start)]) { let r; try { r = await page(u); } catch (e) { if (!/ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/.test(e.code || e.cause?.code)) throw e; r = { gone: e }; } first ||= r; if (r.html || !(r.gone || (r.why === 'norobots' && wrongDoor.has(new URL(u).origin)))) return r; }
+  let first = null, slow = false; for (const u of [start, ...doors(start)]) { if (slow && !/^https:\/\/www\./.test(u)) continue; let r; try { r = await page(u); } catch (e) { if (!/ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/.test(e.code || e.cause?.code)) throw e; r = { gone: e }; } first ||= r; if (r.why === 'norobots' && !slow && !wrongDoor.has(new URL(u).origin) && u === start) { slow = true; continue; } if (r.html || !(r.gone || (r.why === 'norobots' && wrongDoor.has(new URL(u).origin)))) return r; }
   if (first.gone) throw first.gone; return first;
 }
 async function page(url, wait) {
@@ -137,7 +137,7 @@ export async function scout(start, today, { hint = null, gap = 1000, lean = fals
   for (const q of queue.slice(0, 4)) { if (seen.has(q.url)) continue; seen.add(q.url); await sleep(gap); const p = await page(q.url, LONG).catch(() => ({})); if (p.html && !(p.url !== q.url && seen.has(p.url))) { seen.add(p.url); take(p.html, p.url, q.t, q.s); if (best && best.rank >= 12) break; } }
   if (!best && !menu) take(home.html.replace(/<a\b[^>]*>\s*(이벤트|event)\s*<\/a>/gi, ''), home.url, '첫 화면', 0); // 게시판은 없지만 첫 화면에 이벤트 글이 걸린 곳
   if (!best && menu) { out.status = 'page'; out.board = { url: menu.url.replace(/;jsessionid=[^?#]*/i, ''), label: menu.label, n: 0, draw: 0, latest: null, sample: null }; }
-  if (best && junk(`${out.name || ''} ${start}`, best)) best = null;
+  if (best && junk(`${out.name || ''} ${start}`, best)) { if (!/[가-힣]/.test(best.sample || '') && /이벤트|event/i.test(best.label) && !junk(`${out.name || ''} ${start}`, { sample: '이벤트', url: best.url, label: '' })) { out.status = 'page'; out.board = { url: best.url, label: best.label, n: 0, draw: 0, latest: null, sample: null }; } best = null; } // 게시판은 맞는데 지금 걸린 글에 한글 제목이 없는 곳
   if (best) { delete best.rank; best.url = best.url.replace(/;jsessionid=[^?#]*/i, ''); out.status = 'board'; out.board = best; }
   return out;
 }
