@@ -35,7 +35,9 @@ const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
 /** 같은 사이트를 여는 다른 주소: 인증서가 www.에만 있거나 http로만 열리는 곳이 많다. 인증서 오류를 무시하고 열지는 않는다 */
 export const doors = raw => { const u = new URL(raw), h = u.hostname, sub = h.replace(/^www\./, '') !== root(h), w = sub ? [] : [/^www\./.test(h) ? h.slice(4) : 'www.' + h]; return [...w.map(x => `https://${x}/`), `http://${h}/`, ...w.map(x => `http://${x}/`)].filter(x => x !== raw); };
 async function front(start) {
-  let first = null, slow = false; for (const u of [start, ...doors(start)]) { if (slow && !/^https:\/\/www\./.test(u)) continue; let r; try { r = await page(u); } catch (e) { if (!/ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/.test(e.code || e.cause?.code)) throw e; r = { gone: e }; } first ||= r; if (r.why === 'norobots' && !slow && !wrongDoor.has(new URL(u).origin) && u === start) { slow = true; continue; } if (r.html || !(r.gone || (r.why === 'norobots' && wrongDoor.has(new URL(u).origin)))) return r; }
+  let first = null, slow = false; const bare = `http://${new URL(start).hostname}/`, all = [start, ...doors(start)];
+  // 응답이 없으면 http(443만 막힌 오래된 서버)와 https://www. 두 곳만 더 두드린다
+  for (let i = 0; i < all.length; i++) { const u = all[i]; if (slow && u !== bare && !/^https:\/\/www\./.test(u)) continue; let r; try { r = await page(u); } catch (e) { if (!/ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/.test(e.code || e.cause?.code)) throw e; r = { gone: e }; } first ||= r; if (r.why === 'norobots' && !slow && !wrongDoor.has(new URL(u).origin) && u === start) { slow = true; all.splice(1, 9, ...[bare, ...doors(start)].filter((x, n, a) => a.indexOf(x) === n && x !== start)); continue; } if (r.html || !(r.gone || (r.why === 'norobots' && (slow || wrongDoor.has(new URL(u).origin))))) return r; }
   if (first.gone) throw first.gone; return first;
 }
 async function page(url, wait) {
