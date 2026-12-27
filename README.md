@@ -27,7 +27,7 @@
 Node.js 22.13 이상만 있으면 됩니다 (외부 패키지 없음).
 
 ```bash
-npm start          # http://localhost:5173  — 첫 실행 시 자동 수집, 이후 15분마다 (공식 페이지는 30분마다 확인할 차례인지 봄)
+npm start          # http://localhost:5173  — 첫 실행 시 자동 수집, 이후 15분마다 (이벤트 지도는 30분마다 확인할 차례인지 봄)
 npm run crawl      # 수동 수집
 npm run reset      # DB 삭제 후 재수집
 ```
@@ -73,7 +73,9 @@ server/
     clean.js         핫딜 정리·짠지수·퀴즈 분류·이벤트 품질
     extract.js       이벤트 원본 페이지 → 마감·경품·인원·조건 + 근거 문장 (운영자 요청 시 한 페이지)
     openlist.js      수집을 허용한 공개 이벤트 목록 (12시간에 한 번, 확인 대기로)
-    watch.js         링크 일괄 등록, 공식 이벤트 페이지에서 새 글 찾기 (페이지당 6시간에 한 번)
+    watch.js         링크 일괄 등록, 이벤트 게시판에서 새 글 찾기 (게시판마다 12~48시간에 한 번)
+    scout.js         홈페이지 주소 하나로 이벤트 게시판과 공식 SNS 계정 찾기 (한 사이트에 최대 6쪽, 1초 간격)
+    spots.js         이벤트 지도: 이벤트가 들어올 때마다 주최처를 더하고 30분마다 60곳씩 정찰
     crawl.js, run.js 수집 실행기
 demo/                휴대폰 시험판: 서버 코드를 브라우저 안에서 돌리는 대체 모듈(shim)과 SQLite(wasm)
 public/              모바일 SPA (index.html, styles.css, PWA manifest)

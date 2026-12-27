@@ -3,21 +3,21 @@
 import { createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { extractEvent, findDates, assertPublicHost, readCapped, decode, clean } from './extract.js';
-import { robotsAllows, USER_AGENT, sleep } from './fetch.js';
+import { robotsAllows, USER_AGENT, sleep, turn } from './fetch.js';
 
 const EVENT_WORD = /이벤트|응모|경품|퀴즈|당첨|추첨|선착순|기프티콘|챌린지|서포터즈|event|promotion/i;
-const NOT_EVENT = /당첨자|수상자|당첨\s*(후기|인증)|당첨\s*!|^(완료|종료|마감)(\s|$)|내가\s*(응모|당첨)|공지\/이벤트|이벤트\s*&\s*설문|결과\s*(발표|안내)|종료|지난|마감된|목록|더\s*보기|이용약관|개인정보|로그인|공지사항$|^이벤트$|^(진행\s*중인?\s*)?이벤트\s*(안내|전체|바로가기)?$/;
+const NOT_EVENT = /당첨자|수상자|당첨\s*(후기|인증)|당첨\s*!|^(완료|종료|마감)(\s|$)|내가\s*(응모|당첨)|공지\/이벤트|이벤트\s*&\s*설문|결과\s*(발표|안내)|종료|지난|마감된|목록|더\s*보기|이용약관|개인정보|로그인|공지사항$|^이벤트$|^(진행\s*중인?\s*)?이벤트\s*(안내|전체|바로가기|게시판|보러가기)?$|^(이벤트|공연|공모전|뉴스|소식|혜택|행사|프로모션|공지)\s*[\/&·∙,]\s*[가-힣]{2,6}$|\d+\s*페이지$/;
 const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\//i;   // 당첨 후기·내 응모 내역 같은 곳
 const NOT_ORIGIN = /(^|\.)cafe\.(naver|daum)\.|supertoday|(^|\.)search\.(naver|daum)\./; // 단서로만 쓰는 곳은 읽지 않는다
 const PER_CHECK = 10;            // 한 번에 읽는 새 글 수
-export const EVERY_HOURS = 6;    // 같은 페이지는 6시간에 한 번만
+export const EVERY_HOURS = 6;    // 손으로 등록한 페이지는 6시간에 한 번만
 
 // 추적용 꼬리표를 뗀다. 화면 이동에 쓰는 #/… 은 남긴다
 const norm = u => { const x = new URL(String(u).replace(/;jsessionid=[^?#]*/i, '')); if (!/^#[!/]/.test(x.hash)) x.hash = ''; const yt = /(^|\.)(youtube\.com|youtu\.be)$/.test(x.hostname); for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid|igsh|gclid)/.test(k) || (yt && k === 'si')) x.searchParams.delete(k); return x.href; };
 export const cleanLink = u => { try { const x = norm(String(u).trim()); return /^https?:/.test(x) ? x : null; } catch { return null; } };
 
 /** 링크 하나를 읽어 확인 대기에 넣는다 */
-export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { onlyDraw = false } = {}) {
+export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { onlyDraw = false, sure = false } = {}) {
   const url = cleanLink(rawUrl);
   if (!url) return { url: rawUrl, status: 'bad', text: '주소 형식이 아니에요' };
   if (NOT_ORIGIN.test(new URL(url).hostname)) return { url, status: 'bad', text: '카페나 앱의 글이 아니라 주최 측 주소를 넣어 주세요' };
@@ -34,6 +34,7 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
   const title = (fallbackTitle || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
   if (onlyDraw && !r.manual && drawKind(title, r) === 'sale') return { url, status: 'sale', text: `${title} · 할인·판매 행사라 넣지 않았어요` };
+  if (sure && !sureDraw(title, r, today)) return { url, status: 'maybe', text: `${title} · 경품이나 마감일을 찾지 못해 넣지 않았어요` };
   const now = new Date().toISOString();
   const x = db.prepare(`INSERT INTO events (kind,source,ext_id,title,raw_title,host,benefit,method,deadline,announce_date,winners,conditions,link,found_link,review,posted_at)
     VALUES ('event',?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?) ON CONFLICT(source,ext_id) DO NOTHING`)
@@ -42,10 +43,16 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   return { url, status: r.manual ? 'manual' : 'ok', id: Number(x.lastInsertRowid), text: r.manual ? `${title} · 직접 확인해야 해요` : title };
 }
 
+/** 지도에서 저절로 온 글은 응모형이 분명할 때만: 제목이 이벤트이고, 앞으로 남은 마감일이나 경품·발표일이 원본에 있을 때 */
+const NOT_PRIZE = /입찰|계약|동호수|신입생|배정|분양|임대|채용|논문|특강|세미나|정답|대회\s*개최|제작|방영|예약|졸업|수강|장학|공모(전)?\s*(안내|공고)?$|다운(로드|받기)|\.(pdf|hwpx?|jpe?g|png|zip)\b|[{}<>]/i;
+export function sureDraw(title, r, today) {
+  const f = r.fields || {}; if (NOT_PRIZE.test(title) || !/이벤트|퀴즈|경품|추첨|응모|기프티콘|증정|쿠폰|만족도|설문|소문내기|인증샷|룰렛|챌린지/.test(title)) return false;
+  return (f.deadline && f.deadline >= today) || !!(f.benefit && (f.winners || f.announce_date || f.method === '추첨'));
+}
 /** 응모형인지 할인·판매 행사인지. 근거가 있을 때만 'draw', 본문이 그림뿐이라 알 수 없으면 'unknown'(사람이 본다) */
 export function drawKind(title, r) {
   const f = r.fields || {};
-  if (/추첨|경품|응모|퀴즈|댓글|소문내기|룰렛|복권|출석|인증샷|기대평|의견|설문|공모|가입하고.*받/.test(title)) return 'draw';
+  if (/추첨|경품|응모|퀴즈|댓글|소문내기|룰렛|복권|출석|인증샷|기대평|의견|설문|만족도\s*조사|공모|네이버\s?페이|기프티콘|(커피|모바일)\s*(쿠폰|상품권)|가입하고.*받/.test(title)) return 'draw';
   if (['추첨', '선착순', '전원'].includes(f.method) && (f.winners || f.announce_date) || (f.winners && f.announce_date)) return 'draw';
   if (/할인|사전\s*예약|1\s*\+\s*1|특가|신상|출시|모아보기|쿠폰|적립|제휴|콜라보|기획전|카드/.test(title)) return 'sale';
   return (r.text_len ?? 0) < 300 ? 'unknown' : f.method === '추첨' || f.announce_date ? 'draw' : 'sale';
@@ -62,9 +69,11 @@ export async function addMany(urls, source, today) {
   return out;
 }
 
-/** 목록 페이지에서 이벤트로 보이는 링크만 고른다 (테스트하기 쉽게 분리) */
-export function eventLinks(html, base) {
-  const out = new Map(); const b = new URL(base); const go = scriptLinks(html, base); // onclick으로만 이동하는 목록
+// 글 목록의 모양: 숫자만 다른 주소끼리 한 묶음으로 본다
+const shape = u => u.pathname.replace(/\d+/g, '#') + '?' + [...u.searchParams].filter(([k]) => !/page|pageindex|keyword|search/i.test(k)).map(([k, v]) => `${k}=${/\d/.test(v) || v.length > 24 ? '#' : v}`).sort().join('&');
+/** 목록 페이지에서 이벤트로 보이는 링크만 고른다. only: 이벤트만 올라오는 게시판이면 제목에 '이벤트'가 없어도 글 목록을 통째로 본다. skip: 첫 화면에도 있는 주소(메뉴) · form: 지난번에 알아낸 글 주소의 모양 */
+export function eventLinks(html, base, { only = false, skip = null, form = null } = {}) {
+  const out = new Map(), rest = new Map(); const b = new URL(base); const go = scriptLinks(html, base); // onclick으로만 이동하는 목록
   html = html.replace(/<script\b[\s\S]*?<\/script>|<template\b[\s\S]*?<\/template>|<!--[\s\S]*?-->/gi, ''); // 화면 틀(${title} 같은)이 링크로 잡히지 않게
   for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const own = m[1].match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
@@ -74,11 +83,14 @@ export function eventLinks(html, base) {
     if (u.hostname.replace(/^(www|m)\./, '') !== b.hostname.replace(/^(www|m)\./, '') || u.href === norm(base)) continue;
     const alt = m[2].match(/alt\s*=\s*["']([^"']{4,})["']/i)?.[1] || '';
     const text = clean(m[2].replace(/<[^>]+>/g, ' ')) || clean(alt);
-    if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{/.test(text + u.href) || NOT_EVENT.test(text) || !(EVENT_WORD.test(text) || /event|promotion/i.test(u.pathname))) continue;
+    if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{/.test(text + u.href) || NOT_EVENT.test(text)) continue;
+    if (/\.(pdf|hwpx?|jpe?g|png|gif|zip|docx?|xlsx?)$|download/i.test(u.pathname)) continue; // 첨부파일
     if (!/\d|=/.test(u.pathname + u.search)) continue; // 글 번호가 없는 주소는 메뉴일 때가 많다
+    if (!(EVENT_WORD.test(text) || /event|promotion/i.test(u.pathname))) { if (only && !skip?.has(u.href) && text.length >= 8 && /\d/.test(u.pathname + u.search)) { const k = shape(u); rest.has(k) || rest.set(k, new Map()); rest.get(k).set(u.href, text.slice(0, 140)); } continue; }
     if (!out.has(u.href)) out.set(u.href, text.slice(0, 140));
   }
-  return [...out].map(([url, text]) => ({ url, text }));
+  let used = null; if (only) { const seg = b.pathname.split('/').filter(Boolean)[0], near = [...rest].filter(([k, l]) => form ? k === form : l.size >= 3 && (!seg || k.startsWith('/' + seg.replace(/\d+/g, '#')))).sort((x, y) => y[1].size - x[1].size)[0]; if (near) { used = near[0]; for (const [u, t] of near[1]) if (!out.has(u)) out.set(u, t); } }
+  return Object.assign([...out].map(([url, text]) => ({ url, text })), { form: used });
 }
 
 /** onclick="onDetail(584)" 처럼 함수로 이동하는 링크의 실제 주소를, 페이지 안의 그 함수에 적힌 대로 만든다 */
@@ -110,25 +122,37 @@ export function scriptLinks(html, base) {
   };
 }
 
+/** 링크 글자 가까이에 적힌 가장 늦은 날짜 (게시일이나 마감일). 주소 → 날짜 */
+export function linkDates(html, links, today) {
+  const txt = clean(html.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ').replace(/<[^>]+>/g, ' ')), max = new Date(Date.parse(today) + 120 * 86400_000).toISOString().slice(0, 10), out = new Map();
+  for (const x of links) { const i = txt.indexOf(x.text.slice(0, 30)); if (i < 0) continue; for (const d of txt.slice(Math.max(0, i - 80), i + x.text.length + 160).matchAll(/(20[12]\d)\s?[.\-/년]\s?(\d{1,2})\s?[.\-/월]\s?(\d{1,2})/g)) { const v = `${d[1]}-${d[2].padStart(2, '0')}-${d[3].padStart(2, '0')}`; if (+d[2] <= 12 && +d[3] <= 31 && v <= max && v > (out.get(x.url) || '')) out.set(x.url, v); } }
+  return out;
+}
+const DRAW_TITLE = /이벤트|퀴즈|경품|추첨|응모|기프티콘|댓글|소문내기/; // 공지와 섞인 게시판에서는 이런 제목만
+
+/** 목록 페이지 하나 확인. 처음 볼 때는 예전 글을 '본 것'으로 표시만 하고, 요즘 글 몇 개만 후보로 만든다 */
 export async function checkPage(page, today) {
+  const first = !page.last_checked, ago = n => new Date(Date.parse(today) - n * 86400_000).toISOString().slice(0, 10);
   let error = null, links = [], added = 0; const results = [];
   try {
     let cur = new URL(page.url), res;
     for (let hop = 0; hop < 4; hop++) {
       await assertPublicHost(cur.hostname);
       if (!(await robotsAllows(cur.href))) throw new Error('robots.txt가 수집을 막고 있어요');
-      res = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' } });
+      await turn(cur.hostname); res = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' } });
       if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { cur = new URL(res.headers.get('location'), cur); continue; }
       break;
     }
     if (!res.ok) throw new Error(`사이트가 응답하지 않아요 (HTTP ${res.status})`);
-    links = eventLinks(decode(await readCapped(res), res.headers.get('content-type') || ''), cur.href);
+    const html = decode(await readCapped(res), res.headers.get('content-type') || ''); links = eventLinks(html, cur.href, { only: !!page.form, form: page.form }); if (page.mixed) links = links.filter(l => DRAW_TITLE.test(l.text));
     if (!links.length) error = '이벤트 링크를 찾지 못했어요. 화면을 스크립트로 그리는 사이트일 수 있어요';
     const seen = db.prepare('SELECT 1 FROM watch_links WHERE page_id = ? AND url = ?');
-    for (const l of links.filter(l => !seen.get(page.id, l.url)).slice(0, PER_CHECK)) {
+    const mark = db.prepare('INSERT OR IGNORE INTO watch_links (page_id, url, status, title, seen_at) VALUES (?,?,?,?,?)'), when = linkDates(html, links, today); let undated = 0;
+    const fresh = links.filter(l => !seen.get(page.id, l.url)).filter(l => { const d = when.get(l.url); if (d ? d >= ago(first ? 10 : 30) : !first || undated++ < 2) return true; mark.run(page.id, l.url, 'old', l.text.slice(0, 120), new Date().toISOString()); return false; });
+    for (const l of fresh.slice(0, first ? 4 : PER_CHECK)) {
       await sleep(1500);
-      let r; try { r = await addCandidate(l.url, 'watch', today, l.text, { onlyDraw: true }); } catch (e) { r = { status: 'fail', text: String(e.message || e) }; }
-      if (r.status !== 'fail') db.prepare('INSERT OR IGNORE INTO watch_links (page_id, url, status, title, seen_at) VALUES (?,?,?,?,?)').run(page.id, l.url, r.status, l.text.slice(0, 120), new Date().toISOString()); // 실패한 것은 다음에 다시
+      let r; try { r = await addCandidate(l.url, 'watch', today, l.text, { onlyDraw: true, sure: !!page.spot_id }); } catch (e) { r = { status: 'fail', text: String(e.message || e) }; }
+      if (r.status !== 'fail') mark.run(page.id, l.url, r.status, l.text.slice(0, 120), new Date().toISOString()); // 실패한 것은 다음에 다시
       if (['ok', 'manual'].includes(r.status)) added++;
       results.push(r);
     }
@@ -138,10 +162,11 @@ export async function checkPage(page, today) {
 }
 
 let busy = false;
-export async function runWatch(today) {
+/** 확인할 때가 된 페이지를 서로 다른 사이트끼리 여섯 곳씩 나란히 본다. 살아 있는 이벤트 게시판은 12시간, 나머지는 이틀에 한 번 (손으로 등록한 곳은 6시간) */
+export async function runWatch(today, { limit = 90 } = {}) {
   if (busy) return; busy = true;
   try {
-    const old = new Date(Date.now() - EVERY_HOURS * 3600_000).toISOString();
-    for (const p of db.prepare('SELECT * FROM watch_pages WHERE active = 1 AND (last_checked IS NULL OR last_checked < ?)').all(old)) await checkPage(p, today);
+    const now = Date.now(), q = db.prepare('SELECT * FROM watch_pages WHERE active = 1 ORDER BY last_checked IS NOT NULL, every_h, last_checked').all().filter(p => !p.last_checked || now - Date.parse(p.last_checked) > (p.every_h || EVERY_HOURS) * 3600_000).slice(0, limit), on = new Set();
+    await Promise.all(Array.from({ length: 6 }, async () => { for (;;) { const i = q.findIndex(p => !on.has(new URL(p.url).hostname)); if (i < 0) return; const [p] = q.splice(i, 1), h = new URL(p.url).hostname; on.add(h); try { await checkPage(p, today); } catch (e) { console.error('watch', p.id, e.message); } on.delete(h); } }));
   } finally { busy = false; }
 }

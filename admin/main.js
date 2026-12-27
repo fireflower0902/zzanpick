@@ -1,7 +1,7 @@
 // 짠픽 운영자 화면: 메뉴, 로그인, 오늘·신고·짠내존·공지·회원·기록·설정 (docs/ADMIN.md)
 import { $, $$, api, esc, toast, act, ago, kst, md, dday, hook, head, none } from './lib.js';
 import { viewEvents, viewWrite, dirty } from './events.js';
-import { findTool, bulkTool, watchTool, statusTool } from './find.js';
+import { findTool, bulkTool, watchTool, mapTool, statusTool } from './find.js';
 const main = $('#main'); let me = null, ov = null, APP = '';
 const NAV = [['', '오늘'], ['events', '이벤트', c => c.pending + c.draft], ['find', '찾아오기'], ['reports', '신고·고칠 점', c => c.reports + c.fixes], ['shops', '짠내존', c => c.places], ['notice', '공지'], ['members', '회원'], ['logs', '기록'], ['settings', '설정']];
 function paintNav() { const cur = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; $('#nav').innerHTML = NAV.map(([k, l, n]) => { const c = ov && n ? n(ov.counts) : 0; return `<a href="#/${k}" ${k === cur || (k === 'events' && cur === 'write') ? 'aria-current="page"' : ''}>${l}${c ? `<span class="num">${c}</span>` : ''}</a>`; }).join(''); $('#nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
@@ -99,7 +99,7 @@ async function render() {
   const [path, qs] = (location.hash.slice(1) || '/').split('?'), [name = '', a, b] = path.split('/').filter(Boolean), q = new URLSearchParams(qs || ''), my = ++turn;
   if (name === 'setup' && me.can_setup) return viewLogin(true);
   document.body.className = ['events', 'write'].includes(name) ? 'wide' : ''; $('#side').hidden = false; paintNav(); scrollTo(0, 0);
-  const V = { '': viewToday, events: () => viewEvents(a, b), write: () => viewWrite(q), find: async () => { await ({ paste: () => bulkTool(q.get('add') || ''), pages: watchTool, status: statusTool }[a] || (() => findTool(['web', 'app'].includes(a) ? a : 'cafe')))(); hook.counts(); }, reports: viewReports, shops: () => viewShops(q), notice: viewNotice, members: () => viewMembers(q), logs: () => viewLogs(q), settings: viewSettings };
+  const V = { '': viewToday, events: () => viewEvents(a, b), write: () => viewWrite(q), find: async () => { await ({ paste: () => bulkTool(q.get('add') || ''), pages: watchTool, map: () => mapTool(), status: statusTool }[a] || (() => findTool(['web', 'app'].includes(a) ? a : 'cafe')))(); hook.counts(); }, reports: viewReports, shops: () => viewShops(q), notice: viewNotice, members: () => viewMembers(q), logs: () => viewLogs(q), settings: viewSettings };
   try { await (V[name] || viewToday)(); } catch (e) { if (my === turn && !document.body.classList.contains('login')) main.innerHTML = `<p class="note error">${esc(e.message)}</p><button class="btn" id="re">다시 불러오기</button>`; if ($('#re')) $('#re').onclick = render; }
 }
 addEventListener('hashchange', render); addEventListener('beforeunload', e => { if (dirty()) e.preventDefault(); });

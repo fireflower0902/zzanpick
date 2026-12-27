@@ -2,7 +2,7 @@
 // 저장하는 건 뽑은 값과 근거 문장뿐이며 본문·이미지는 저장하지 않는다. (docs/ADMIN.md)
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { robotsAllows, USER_AGENT } from './fetch.js';
+import { robotsAllows, USER_AGENT, turn } from './fetch.js';
 import { guessBenefit, guessMethod, ymd } from './parse.js';
 
 // 자동 수집을 약관으로 막는 SNS — 운영자가 직접 보고 입력한다
@@ -54,6 +54,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
         out.notes.push({ level: 'error', text: `robots.txt가 이 주소의 수집을 막고 있어요 (${current.hostname}). 직접 보고 입력해 주세요.` });
         out.final_url = current.href; out.manual = true; return out;
       }
+      await turn(current.hostname);
       res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(12000),
         headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'ko-KR,ko;q=0.9' } });
       if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
@@ -90,6 +91,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
 
   const lines = [desc, ...text.split('\n')].map(s => s.trim()).filter(s => s.length >= 4 && s.length <= 400);
   analyzeLines(out, lines, title, now);
+  Object.defineProperty(out, 'text', { value: `${title}\n${desc}\n${text}`, enumerable: false }); // 자동 대조(auto.js)에만 쓰고 저장하거나 내보내지 않는다
   out.ok = true;
   return out;
 }

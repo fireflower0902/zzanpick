@@ -305,7 +305,7 @@ CREATE TABLE IF NOT EXISTS cares (id INTEGER PRIMARY KEY, user_id INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS place_tags (place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), tag TEXT NOT NULL, PRIMARY KEY (place_id, user_id, tag));
 CREATE TABLE IF NOT EXISTS reward_checks (user_id INTEGER NOT NULL REFERENCES users(id), deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (user_id, deal_id));
 `);
-addColumn('watch_links', 'status', 'TEXT');       // ok | manual | dup | over | sale(할인 행사라 거름)
+addColumn('watch_links', 'status', 'TEXT');       // ok | manual | dup | over | sale(할인 행사라 거름) | maybe(근거가 부족해 거름) | old(처음 볼 때 이미 있던 글)
 addColumn('watch_links', 'title', 'TEXT');
 addColumn('watch_links', 'seen_at', 'TEXT');
 // 짠내존 '진짜 싼 집' (server/cheap.js). 서버를 켤 때마다 새로 셈한다. g_*: 싸다고 본 근거가 된 메뉴

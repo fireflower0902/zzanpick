@@ -9,6 +9,7 @@ import { extractEvent, assertPublicHost } from './crawler/extract.js';
 import { CONDITIONS, classify } from './taxonomy.js';
 import { FIX_FIELDS } from './events.js';
 import { addMany, checkPage, cleanLink } from './crawler/watch.js';
+import { learn, channelOf, growMap, mapStats, mapList } from './crawler/spots.js';
 import { PAGES } from './crawler/pages.js';
 import { OPENLIST, runOpenList } from './crawler/openlist.js';
 import { find, findPlaces } from './find.js';
@@ -103,6 +104,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
   admin('POST', '/api/admin/bulk', async ({ body }) => {
     const urls = [...new Set(String(body.text || '').match(/https?:\/\/[^\s"'<>]+/g) || [])];
     need(urls.length, 400, '링크를 한 줄에 하나씩 넣어 주세요'); need(urls.length <= 20, 400, '한 번에 20개까지 넣을 수 있어요');
+    for (const u of urls) learn(u, { src: ['cafe', 'web', 'app'].includes(body.from) ? body.from : 'hand' }); // 마감된 이벤트라도 올라오는 곳은 기억한다
     return { items: await addMany(urls, ['cafe', 'web', 'app'].includes(body.from) ? body.from : 'bulk', today()) };
   });
   // ── 검색으로 단서 찾기 ── 결과는 저장하지 않는다
@@ -112,7 +114,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
   admin('POST', '/api/admin/known', ({ body }) => { const q = db.prepare('SELECT id, review FROM events WHERE link = ? OR found_link = ? LIMIT 1'); return { known: Object.fromEntries((Array.isArray(body.urls) ? body.urls : []).slice(0, 200).map(u => { const c = cleanLink(u), r = c && q.get(c, c); return [u, r ? r.id : null]; })) }; });
   admin('GET', '/api/admin/watch', () => {
     const items = db.prepare('SELECT * FROM watch_pages ORDER BY id').all(); const have = new Set(items.map(i => i.url));
-    return { items, ready: PAGES.filter(p => !have.has(p.url)), dropped: db.prepare(`SELECT l.url, l.title, l.seen_at, p.name FROM watch_links l JOIN watch_pages p ON p.id = l.page_id WHERE l.status = 'sale' ORDER BY l.seen_at DESC LIMIT 40`).all() };
+    return { items, ready: PAGES.filter(p => !have.has(p.url)), dropped: db.prepare(`SELECT l.url, l.title, l.seen_at, l.status, p.name FROM watch_links l JOIN watch_pages p ON p.id = l.page_id WHERE l.status IN ('sale','maybe') ORDER BY l.status = 'maybe' DESC, l.seen_at DESC LIMIT 60`).all() };
   });
   admin('POST', '/api/admin/watch/ready', () => { const add = db.prepare('INSERT OR IGNORE INTO watch_pages (name, url) VALUES (?,?)'); let n = 0; for (const p of PAGES) n += Number(add.run(p.name, p.url).changes); return { added: n }; });
   admin('POST', '/api/admin/watch', ({ body }) => {
@@ -123,6 +125,19 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
   admin('POST', '/api/admin/watch/:id/check', async ({ params }) => {
     const p = db.prepare('SELECT * FROM watch_pages WHERE id = ?').get(+params.id); need(p, 404, '페이지가 없어요');
     return checkPage(p, today());
+  });
+  // ── 이벤트 지도 ── 이벤트가 올라오는 곳. 주소만 받고, 카페 글 내용은 받지 않는다
+  admin('GET', '/api/admin/map', ({ query }) => ({ stats: mapStats(), ...mapList({ ch: query.ch, st: query.st, q: String(query.q || '').trim().slice(0, 40), page: Math.min(5000, +query.page || 0) }) }));
+  admin('POST', '/api/admin/map', async ({ body }) => {
+    const urls = [...new Set(String(body.text || '').match(/https?:\/\/[^\s"'<>]+/g) || [])].slice(0, 100); need(urls.length, 400, '주소를 한 줄에 하나씩 넣어 주세요');
+    let added = 0, known = 0, skip = 0; for (const u of urls) { const c = cleanLink(await channelOf(u)); const r = c ? learn(c, { src: ['cafe', 'web', 'app'].includes(body.from) ? body.from : 'hand' }) : null; if (r === 1) added++; else if (r === 0) known++; else skip++; }
+    if (added) growMap(today(), { limit: 20 }).catch(console.error); return { added, known, skip };
+  });
+  admin('POST', '/api/admin/map/:id', ({ params, body }) => { // 게시판을 직접 알려 주기 · 확인 멈추기
+    const s = db.prepare('SELECT * FROM spots WHERE id = ?').get(+params.id); need(s, 404, '없는 곳이에요');
+    if (body.board) { const url = cleanLink(body.board); need(url && s.ch === 'site', 400, 'http로 시작하는 게시판 주소를 넣어 주세요'); db.prepare("UPDATE spots SET status = 'board', board = ?, label = '직접 지정', scouted_at = ? WHERE id = ?").run(url, new Date().toISOString(), s.id); db.prepare('DELETE FROM watch_pages WHERE spot_id = ?').run(s.id); db.prepare('INSERT OR IGNORE INTO watch_pages (name, url, every_h, spot_id) VALUES (?,?,12,?)').run((s.name || s.key).slice(0, 30), url, s.id); }
+    if (body.active != null) db.prepare('UPDATE watch_pages SET active = ? WHERE spot_id = ?').run(body.active ? 1 : 0, s.id);
+    return { ok: true };
   });
   admin('DELETE', '/api/admin/watch/:id', ({ params }) => { db.prepare('DELETE FROM watch_pages WHERE id = ?').run(+params.id); return { ok: true }; });
 
