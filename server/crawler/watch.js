@@ -147,10 +147,12 @@ export function linkDates(html, links, today) {
 }
 const DRAW_TITLE = /이벤트|퀴즈|경품|추첨|응모|기프티콘|댓글|소문내기/; // 공지와 섞인 게시판에서는 이런 제목만
 
+/** 다음 확인까지의 시간. 새 글이 없는 게시판은 점점 드물게 본다: 12시간 → 최대 이틀, 48시간 → 최대 이레. 새 글이 나오면 처음 간격으로 돌아간다 */
+export const gapHours = p => { const h = p.every_h || EVERY_HOURS; return p.spot_id && p.quiet >= 2 ? Math.max(h, Math.min(h * 2 ** (p.quiet - 1), h <= 12 ? 48 : 168)) : h; };
 /** 목록 페이지 하나 확인. 처음 볼 때는 예전 글을 '본 것'으로 표시만 하고, 요즘 글 몇 개만 후보로 만든다 */
 export async function checkPage(page, today) {
   const first = !page.last_checked, ago = n => new Date(Date.parse(today) - n * 86400_000).toISOString().slice(0, 10);
-  let error = null, links = [], added = 0; const results = [];
+  let error = null, links = [], added = 0, moved = 0; const results = [];
   try {
     let cur = new URL(page.url), res;
     for (let hop = 0; hop < 4; hop++) {
@@ -166,6 +168,7 @@ export async function checkPage(page, today) {
     const seen = db.prepare('SELECT 1 FROM watch_links WHERE page_id = ? AND url = ?');
     const mark = db.prepare('INSERT OR IGNORE INTO watch_links (page_id, url, status, title, seen_at) VALUES (?,?,?,?,?)'), when = linkDates(html, links, today); let undated = 0;
     const fresh = links.filter(l => !seen.get(page.id, l.url)).filter(l => { const d = when.get(l.url); if (d ? d >= ago(first ? 10 : 30) : !first || undated++ < 2) return true; mark.run(page.id, l.url, 'old', l.text.slice(0, 120), new Date().toISOString()); return false; });
+    moved = fresh.length;
     for (const l of fresh.slice(0, first ? 4 : PER_CHECK)) {
       await sleep(1500);
       let r; try { r = await addCandidate(l.url, 'watch', today, l.text, { onlyDraw: true, sure: !!page.spot_id, dated: when.has(l.url) }); } catch (e) { r = { status: 'fail', text: String(e.message || e) }; }
@@ -174,16 +177,16 @@ export async function checkPage(page, today) {
       results.push(r);
     }
   } catch (e) { error = String(e.message || e); }
-  db.prepare('UPDATE watch_pages SET last_checked = ?, last_error = ?, last_links = ?, added = added + ? WHERE id = ?').run(new Date().toISOString(), error, links.length, added, page.id);
+  db.prepare('UPDATE watch_pages SET last_checked = ?, last_error = ?, last_links = ?, added = added + ?, quiet = ? WHERE id = ?').run(new Date().toISOString(), error, links.length, added, first || moved ? 0 : (page.quiet || 0) + 1, page.id);
   return { links: links.length, added, error, results };
 }
 
 let busy = false;
-/** 확인할 때가 된 페이지를 서로 다른 사이트끼리 여섯 곳씩 나란히 본다. 살아 있는 이벤트 게시판은 12시간, 나머지는 이틀에 한 번 (손으로 등록한 곳은 6시간) */
-export async function runWatch(today, { limit = 200 } = {}) {
+/** 확인할 때가 된 페이지를 서로 다른 사이트끼리 열두 곳씩 나란히 본다. 살아 있는 이벤트 게시판은 12시간, 나머지는 이틀에 한 번 (손으로 등록한 곳은 6시간) */
+export async function runWatch(today, { limit = 400 } = {}) {
   if (busy) return; busy = true;
   try {
-    const now = Date.now(), q = db.prepare('SELECT * FROM watch_pages WHERE active = 1 ORDER BY last_checked IS NOT NULL, every_h, last_checked').all().filter(p => !p.last_checked || now - Date.parse(p.last_checked) > (p.every_h || EVERY_HOURS) * 3600_000).slice(0, limit), on = new Set();
-    await Promise.all(Array.from({ length: 6 }, async () => { for (;;) { const i = q.findIndex(p => !on.has(new URL(p.url).hostname)); if (i < 0) return; const [p] = q.splice(i, 1), h = new URL(p.url).hostname; on.add(h); try { await checkPage(p, today); } catch (e) { console.error('watch', p.id, e.message); } on.delete(h); } }));
+    const now = Date.now(), q = db.prepare('SELECT * FROM watch_pages WHERE active = 1 ORDER BY last_checked IS NOT NULL, every_h, last_checked').all().filter(p => !p.last_checked || now - Date.parse(p.last_checked) > gapHours(p) * 3600_000).slice(0, limit), on = new Set();
+    await Promise.all(Array.from({ length: 12 }, async () => { for (;;) { const i = q.findIndex(p => !on.has(new URL(p.url).hostname)); if (i < 0) return; const [p] = q.splice(i, 1), h = new URL(p.url).hostname; on.add(h); try { await checkPage(p, today); } catch (e) { console.error('watch', p.id, e.message); } on.delete(h); } }));
   } finally { busy = false; }
 }

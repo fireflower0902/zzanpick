@@ -16,7 +16,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS spots (
 ); CREATE INDEX IF NOT EXISTS idx_spots_st ON spots(status, ch);`);
 const col = (t, c, d) => { if (!db.prepare(`PRAGMA table_info(${t})`).all().some(x => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); };
 col('events', 'mapped', 'INTEGER'); // 지도에 옮겼는지
-col('watch_pages', 'every_h', 'INTEGER NOT NULL DEFAULT 6'); col('watch_pages', 'mixed', 'INTEGER NOT NULL DEFAULT 0'); // mixed: 공지 게시판이라 응모형 제목만 본다
+col('watch_pages', 'every_h', 'INTEGER NOT NULL DEFAULT 6'); col('watch_pages', 'quiet', 'INTEGER NOT NULL DEFAULT 0'); // quiet: 새 글 없이 지나간 확인 횟수
+  col('watch_pages', 'mixed', 'INTEGER NOT NULL DEFAULT 0'); // mixed: 공지 게시판이라 응모형 제목만 본다
 col('watch_pages', 'spot_id', 'INTEGER'); col('watch_pages', 'form', 'TEXT'); // form: 글 주소의 모양
 
 const siteKey = h => h.toLowerCase().replace(/^(www|m|mobile)\./, '');
