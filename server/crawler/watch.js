@@ -17,7 +17,7 @@ const norm = u => { const x = new URL(String(u).replace(/;jsessionid=[^?#]*/i, '
 export const cleanLink = u => { try { const x = norm(String(u).trim()); return /^https?:/.test(x) ? x : null; } catch { return null; } };
 
 /** 링크 하나를 읽어 확인 대기에 넣는다 */
-export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { onlyDraw = false, sure = false } = {}) {
+export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { onlyDraw = false, sure = false, dated = false } = {}) {
   const url = cleanLink(rawUrl);
   if (!url) return { url: rawUrl, status: 'bad', text: '주소 형식이 아니에요' };
   if (NOT_ORIGIN.test(new URL(url).hostname)) return { url, status: 'bad', text: '카페나 앱의 글이 아니라 주최 측 주소를 넣어 주세요' };
@@ -31,23 +31,33 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   const period = fallbackTitle.match(/\d{2,4}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\)\s*)?([~–-]\s*(\d{2,4}[.\-/]\s?)?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\))?)?/)?.[0];
   if (period) { if (!f.deadline) f.deadline = findDates(period).at(-1) || null; fallbackTitle = fallbackTitle.replace(period, ' ').replace(/\s*대상\s*:.*$/, ''); }
   fallbackTitle = fallbackTitle.replace(/^\s*(D-?\s?(\d+|DAY)|NEW|진행\s?중)\s*/i, '').replace(/\(\s*새\s*창\s*\)/g, '').replace(/\s*(이벤트\s*상세\s*정보|자세히\s*보기|바로가기).*$/, '').trim();
+  const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; // 제목의 (~12/31)
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
   const title = (fallbackTitle || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
   if (onlyDraw && !r.manual && drawKind(title, r) === 'sale') return { url, status: 'sale', text: `${title} · 할인·판매 행사라 넣지 않았어요` };
-  if (sure && !sureDraw(title, r, today)) return { url, status: 'maybe', text: `${title} · 경품이나 마감일을 찾지 못해 넣지 않았어요` };
+  const blind = sure && (dated || !!period) && named(title, today) && (/robots/.test(r.notes?.[0]?.text || '') || (r.ok && r.text_len < 300)); // 글은 못 읽었지만 목록의 제목과 날짜로 이벤트가 분명한 것 → 사람이 확인
+  if (sure && !blind && !sureDraw(title, r, today)) return { url, status: 'maybe', text: `${title} · 경품이나 마감일을 찾지 못해 넣지 않았어요` };
   const now = new Date().toISOString();
   const x = db.prepare(`INSERT INTO events (kind,source,ext_id,title,raw_title,host,benefit,method,deadline,announce_date,winners,conditions,link,found_link,review,posted_at)
     VALUES ('event',?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?) ON CONFLICT(source,ext_id) DO NOTHING`)
     .run(source, createHash('sha1').update(link).digest('hex').slice(0, 20), title, title, f.host || null, f.benefit || null, f.method || null, f.deadline || null, f.announce_date || null, f.winners || null,
       r.conditions.map(c => c.name).join(',') || null, link, link, now);
-  return { url, status: r.manual ? 'manual' : 'ok', id: Number(x.lastInsertRowid), text: r.manual ? `${title} · 직접 확인해야 해요` : title };
+  return { url, status: r.manual || blind ? 'manual' : 'ok', id: Number(x.lastInsertRowid), text: r.manual || blind ? `${title} · 직접 확인해야 해요` : title };
 }
 
 /** 지도에서 저절로 온 글은 응모형이 분명할 때만: 제목이 이벤트이고, 앞으로 남은 마감일이나 경품·발표일이 원본에 있을 때 */
 const NOT_PRIZE = /입찰|계약|동호수|신입생|배정|분양|임대|채용|논문|특강|세미나|정답|대회\s*개최|제작|방영|예약|졸업|수강|장학|공모(전)?\s*(안내|공고)?$|다운(로드|받기)|\.(pdf|hwpx?|jpe?g|png|zip)\b|[{}<>]/i;
 export function sureDraw(title, r, today) {
-  const f = r.fields || {}; if (NOT_PRIZE.test(title) || !/이벤트|퀴즈|경품|추첨|응모|기프티콘|증정|쿠폰|만족도|설문|소문내기|인증샷|룰렛|챌린지/.test(title)) return false;
-  return (f.deadline && f.deadline >= today) || !!(f.benefit && (f.winners || f.announce_date || f.method === '추첨'));
+  const f = r.fields || {}, live = f.deadline && f.deadline >= today; if (NOT_PRIZE.test(title)) return false;
+  if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|증정|쿠폰|만족도|설문|소문내기|인증샷|룰렛|챌린지/.test(title)) return !!(live && f.benefit && (f.winners || f.method === '추첨') && /(이벤트|응모|참여)\s*기간/.test(r.evidence?.deadline || '')); // 제목은 평범해도 본문에 이벤트 기간·경품·추첨이 있는 글
+  return live || !!(f.benefit && (f.winners || f.announce_date || f.method === '추첨'));
+}
+/** 본문 없이 제목만 보고도 이벤트라고 할 수 있는가 */
+export function named(title, today) {
+  if (title.length < 10 || NOT_PRIZE.test(title) || !/이벤트|(?<!스)퀴즈|경품|추첨|응모|증정|인증샷|기프티콘/.test(title)) return false;
+  if (/당첨|결과|후기|현황|대기|명단|참여합니다|문학|응모원서|퀴즈\s*(쇼|대회)|구장|수영|할인|무이자|구매|강좌|강습|정답|종료|마감|입주|게시판|이전\s*페이지|(하기|보기|신청|확인|안내\s*문)\s*$|축제\s*개최|성료|개최\s*$/.test(title)) return false;
+  const y = title.match(/20\d\d/g), m = title.match(/(?:^|[^\d])(\d{1,2})\s?월/), now = +today.slice(5, 7); if (y && !y.includes(today.slice(0, 4)) && !y.includes(String(+today.slice(0, 4) + 1))) return false;
+  return !m || (now - +m[1] + 12) % 12 <= 1 || (+m[1] - now + 12) % 12 <= 2; // 지난 달 이전의 '3월 이벤트'는 뺀다
 }
 /** 응모형인지 할인·판매 행사인지. 근거가 있을 때만 'draw', 본문이 그림뿐이라 알 수 없으면 'unknown'(사람이 본다) */
 export function drawKind(title, r) {
@@ -158,7 +168,7 @@ export async function checkPage(page, today) {
     const fresh = links.filter(l => !seen.get(page.id, l.url)).filter(l => { const d = when.get(l.url); if (d ? d >= ago(first ? 10 : 30) : !first || undated++ < 2) return true; mark.run(page.id, l.url, 'old', l.text.slice(0, 120), new Date().toISOString()); return false; });
     for (const l of fresh.slice(0, first ? 4 : PER_CHECK)) {
       await sleep(1500);
-      let r; try { r = await addCandidate(l.url, 'watch', today, l.text, { onlyDraw: true, sure: !!page.spot_id }); } catch (e) { r = { status: 'fail', text: String(e.message || e) }; }
+      let r; try { r = await addCandidate(l.url, 'watch', today, l.text, { onlyDraw: true, sure: !!page.spot_id, dated: when.has(l.url) }); } catch (e) { r = { status: 'fail', text: String(e.message || e) }; }
       if (r.status !== 'fail') mark.run(page.id, l.url, r.status, l.text.slice(0, 120), new Date().toISOString()); // 실패한 것은 다음에 다시
       if (['ok', 'manual'].includes(r.status)) added++;
       results.push(r);

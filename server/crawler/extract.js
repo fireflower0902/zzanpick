@@ -85,7 +85,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
   const title = clean(meta(html, 'og:title') || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
   if (title) { out.fields.title = title.slice(0, 120); out.evidence.title = meta(html, 'og:title') ? '페이지 og:title' : '페이지 <title>'; }
   const desc = clean(meta(html, 'og:description') || meta(html, 'description') || '');
-  const text = htmlToText(html);
+  const text = joinCells(htmlToText(html));
   out.text_len = text.length;
   if (text.length < 300) out.notes.push({ level: 'warn', text: '본문 글자가 거의 없어요. 자바스크립트로 그리는 페이지이거나 이미지로만 된 공지일 수 있어요. 값이 비면 직접 확인해 주세요.' });
 
@@ -97,6 +97,18 @@ export async function extractEvent(rawUrl, now = new Date()) {
 }
 
 /** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
+/** 표는 칸마다 줄이 끊긴다. '기간' 다음 줄의 날짜, '경품' 다음 줄의 이름, '대상' 다음 줄을 제목 칸에 이어 붙인다 */
+const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)?\\s*(${w})\\s*[\\])】]?\\s*[:：]?$`);
+const C_DATE = CELL('기\\s*간|일\\s*정|마감일?|종료일|당첨자?\\s*발표일?|발표일?|추첨일'), C_TEXT = CELL('경\\s*품|당첨\\s*(경품|상품|선물|혜택)|증정\\s*(상품|선물)|대\\s*상|참여\\s*자격|응모\\s*자격'), DATEY = /^[\d\s.\-~–∼:()년월일시분화수목금토부터까지,\/]+$/;
+export function joinCells(text) {
+  const L = text.split('\n').map(s => s.trim()).filter(s => s && !/^[:：]$/.test(s)), out = [];
+  for (let i = 0; i < L.length; i++) {
+    if (L[i].length <= 16 && C_DATE.test(L[i])) { let j = i + 1, t = ''; while (j < L.length && j <= i + 8 && DATEY.test(L[j])) t += ' ' + L[j++]; if (/\d{1,2}\s*[.\-\/월]\s*\d/.test(t)) { out.push(L[i] + t); i = j - 1; continue; } }
+    else if (L[i].length <= 16 && C_TEXT.test(L[i]) && L[i + 1] && L[i + 1].length >= 2 && L[i + 1].length <= 120 && !C_DATE.test(L[i + 1]) && !C_TEXT.test(L[i + 1])) { out.push(`${L[i]} ${L[++i]}`); continue; }
+    out.push(L[i]);
+  }
+  return out.join('\n');
+}
 export function analyzeLines(out, lines, title = '', now = new Date()) {
   const KW_PERIOD = /(응모|참여|이벤트|신청|접수|모집)\s*(기간|마감|일정)|기\s*간|마감|까지/;
   const KW_ANN = /발표|당첨자\s*(안내|공지)|추첨일/;
@@ -135,7 +147,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   if (w) { out.fields.winners = w.value; out.evidence.winners = w.line; }
 
   // 경품
-  const prizeLine = lines.find(l => /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
+  const prizeLine = lines.find(l => !/(구매|관리|신청|내역|안내)$/.test(l) && /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
   const benefit = prizePhrase(title) || (prizeLine && prizePhrase(prizeLine));
   if (benefit) { out.fields.benefit = benefit; out.evidence.benefit = prizePhrase(title) ? '제목' : snippet(prizeLine); }
 
