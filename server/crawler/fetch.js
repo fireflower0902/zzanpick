@@ -22,11 +22,13 @@ export async function turn(hostname, maxWait = 45_000) {
 /** 도메인 전체를 쉰다. 접속 거절(401)은 30일, 천천히 오라는 응답(429)은 하루, 응답 없음은 세 번 이어지면 여섯 시간 */
 export function strike(hostname, status = 0) {
   const k = root(hostname), s = strikes.get(k) || { n: 0, until: 0 }; s.n++;
+  if ([401, 429].includes(status)) s.deny = Date.now() + (status === 401 ? 30 * DAY : DAY);
   const rest = status === 401 ? 30 * DAY : status === 429 ? DAY : s.n >= 3 ? DAY / 4 : 0;
   if (rest) { s.until = Math.max(s.until, Date.now() + rest); s.n = 0; console.log(`[쉬기] ${k} ${status || '응답 없음'} → ${Math.round(rest / 3600_000)}시간`); }
   strikes.set(k, s);
 }
-export const refused = hostname => (strikes.get(root(hostname))?.until || 0) > Date.now();
+export const refused = hostname => (strikes.get(root(hostname))?.until || 0) > Date.now(); // 지금은 쉬는 곳 (거절했거나 응답이 없거나)
+export const denied = hostname => (strikes.get(root(hostname))?.deny || 0) > Date.now(); // 그 가운데 접속을 거절한 곳. 응답이 없는 것은 거절이 아니다
 
 export const unverified = new Set(); // robots.txt를 확인하지 못한 곳 (막은 것과 구분)
 export const wrongDoor = new Set(); // 그 가운데 인증서나 연결이 맞지 않아 이 주소로는 열리지 않는 곳 (www.나 http로는 열릴 수 있다)

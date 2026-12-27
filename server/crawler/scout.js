@@ -1,7 +1,7 @@
 // 이벤트 지도 정찰: 홈페이지 주소 하나를 주면 그 사이트의 '이벤트가 올라오는 게시판'과 공식 SNS 계정을 스스로 찾는다. (docs/SOURCES.md 13장)
 // 한 사이트에 최대 6쪽만, 1초 간격으로 읽고 robots.txt가 막은 곳은 읽지 않는다. 본문은 저장하지 않는다.
 import { assertPublicHost, readCapped, decode, clean } from './extract.js';
-import { robotsAllows, USER_AGENT, sleep, root, turn, strike, refused, unverified, wrongDoor, Later } from './fetch.js';
+import { robotsAllows, USER_AGENT, sleep, root, turn, strike, denied, unverified, wrongDoor, Later } from './fetch.js';
 import { eventLinks, linkDates } from './watch.js';
 
 const LONG = 180_000;
@@ -124,14 +124,14 @@ export async function scout(start, today, { hint = null, gap = 1000, lean = fals
   };
   // 이벤트 게시판 주소를 이미 알면 그 한 쪽만 본다. 이름과 SNS 계정도 그 쪽의 머리말·꼬리말에서 얻는다
   if (hint && looksList(hint)) {
-    let h; try { h = await page(hint); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; h = {}; } if (refused(new URL(hint).hostname)) return { ...out, status: 'refused' };
+    let h; try { h = await page(hint); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; h = {}; } if (denied(new URL(hint).hostname)) return { ...out, status: 'refused' };
     if (h.html) { seen.add(h.url); out.name = clean(h.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || h.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = new URL(h.url).origin + '/'; out.sns = snsLinks(h.html); out.near = neighbors(h.html, h.url); take(h.html, h.url, '이벤트', 6);
       if (best && (best.draw < 1 || junk(`${out.name || ''} ${start}`, best))) best = null; if (best) { delete best.rank; out.status = 'board'; out.board = best; return out; } }
     if (lean) return h.html && menu && looksList(h.url) && /[가-힣]/.test(plain(h.html).slice(0, 3000)) && !junk(out.name, { sample: '이벤트', url: hint, label: '' }) ? { ...out, status: 'page', board: { url: h.url, label: '이벤트', n: 0, draw: 0, latest: null, sample: null } } : { ...out, status: h.html ? 'none' : h.why === 'robots' ? 'robots' : 'fail', why: h.why };
     await sleep(gap);
   }
-  let home; try { home = await front(start); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; if (refused(new URL(start).hostname)) return { ...out, status: 'refused' }; return { ...out, status: /ENOTFOUND/.test(e.code || e.cause?.code) ? 'gone' : 'fail', why: String(e.cause?.code || e.code || e.name || e.message).slice(0, 40) }; }
-  if (!home.html) return { ...out, status: refused(new URL(start).hostname) ? 'refused' : home.why === 'robots' ? 'robots' : 'fail', why: home.why };
+  let home; try { home = await front(start); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; if (denied(new URL(start).hostname)) return { ...out, status: 'refused' }; return { ...out, status: /ENOTFOUND/.test(e.code || e.cause?.code) ? 'gone' : 'fail', why: String(e.cause?.code || e.code || e.name || e.message).slice(0, 40) }; }
+  if (!home.html) return { ...out, status: denied(new URL(start).hostname) ? 'refused' : home.why === 'robots' ? 'robots' : 'fail', why: home.why };
   out.name = clean(home.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || home.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = home.url; out.sns = snsLinks(home.html); out.near = neighbors(home.html, home.url);
   for (const m of home.html.matchAll(/href\s*=\s*["']([^"'#]+)/gi)) try { homeLinks.add(new URL(m[1].replace(/&amp;/g, '&'), home.url).href); } catch {}
   const words = plain(home.html); if (words.length > 200 && !/[가-힣]{2}/.test(words) && !/<html[^>]+lang\s*=\s*["']ko/i.test(home.html)) return { ...out, sns: [], near: [], why: '한글 없음' };
