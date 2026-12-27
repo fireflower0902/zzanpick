@@ -30,7 +30,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
   };
   // 단서를 어디서 얻었는지(카페, 앱 등)는 운영자만 본다. 출처 표시가 조건인 공개 목록만 앱에 알린다
   const SELECT = `SELECT e.id, e.kind, CASE WHEN e.source = 'openlist' THEN e.source END source, e.title, e.host, e.benefit, e.method, e.deadline, e.announce_date, e.announce_url, e.winners, e.summary, e.link,
-      e.conditions, e.review, e.hidden, e.pinned, e.created_by, e.posted_at, e.reviewed_at, u.nickname AS reporter,
+      e.conditions, e.review, e.hidden, e.pinned, e.auto, e.created_by, e.posted_at, e.reviewed_at, u.nickname AS reporter,
       ee.status AS my_status, ee.memo AS my_memo, ee.remind AS my_remind, ee.prize_name, ee.prize_value, ee.received, ee.claim_by, ee.use_by, ee.used, ee.updated_at AS my_updated,
       (SELECT COUNT(*) FROM event_entries x WHERE x.event_id = e.id AND x.status IN ('entered','won','lost')) AS entry_count,
       (SELECT COUNT(*) FROM event_entries x WHERE x.event_id = e.id) AS save_count,
@@ -233,6 +233,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     need(db.prepare(`SELECT COUNT(*) c FROM event_fixes WHERE user_id = ? AND created_at > datetime('now','-1 day')`).get(u.id).c < 10, 429, '하루 10건까지 보낼 수 있어요');
     need(!db.prepare(`SELECT 1 FROM event_fixes WHERE event_id = ? AND user_id = ? AND field = ? AND status = 'open'`).get(+params.id, u.id, body.field), 409, '이미 보내 주셨어요. 확인하고 있어요');
     db.prepare('INSERT INTO event_fixes (event_id, user_id, field, value) VALUES (?,?,?,?)').run(+params.id, u.id, body.field, value || null);
+    if (body.field === 'ended') db.prepare('UPDATE events SET hidden = 1 WHERE id = ? AND auto = 1').run(+params.id); // 사람이 보지 않고 올린 이벤트는 끝났다는 말이 오면 먼저 내리고 확인한다
     return { ok: true };
   });
 

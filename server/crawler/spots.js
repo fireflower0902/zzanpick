@@ -3,7 +3,7 @@
 import { db } from '../db.js';
 import { accountOf, isOwnSite, scout, junk } from './scout.js';
 import { cleanLink } from './watch.js';
-import { robotsAllows, USER_AGENT, sleep, root } from './fetch.js';
+import { robotsAllows, USER_AGENT, sleep, root, strike, refused, unverified } from './fetch.js';
 import { readCapped, decode } from './extract.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS spots (
@@ -83,9 +83,9 @@ export async function traceOne() {
   if (Date.now() < rest) return null;
   const e = db.prepare("SELECT id, link FROM events WHERE source = 'ppomppu:event2' AND mapped IS NULL AND found_urls IS NULL ORDER BY id DESC LIMIT 1").get(); if (!e) return null;
   const done = () => db.prepare('UPDATE events SET mapped = 1 WHERE id = ?').run(e.id);
-  if (!(await robotsAllows(e.link))) { done(); return null; }
+  if (!(await robotsAllows(e.link))) { if (unverified.has(new URL(e.link).origin) || refused(new URL(e.link).hostname)) rest = Date.now() + 3600_000; else done(); return null; } // 잠깐 못 읽은 것이면 나중에 다시
   let r; try { r = await fetch(e.link.replace(/^http:/, 'https:'), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(15000) }); } catch { rest = Date.now() + 10 * 60_000; return null; }
-  if (r.status === 429 || r.status >= 500) { rest = Date.now() + 6 * 3600_000; return null; }
+  if (r.status === 429 || r.status >= 500) { if (r.status === 429) strike('ppomppu.co.kr', 429); rest = Date.now() + 6 * 3600_000; return null; }
   if (!r.ok) { done(); return null; }
   const urls = outUrls(decode(await readCapped(r), r.headers.get('content-type') || ''));
   if (urls.length) db.prepare('UPDATE events SET found_urls = ? WHERE id = ?').run(JSON.stringify(urls), e.id); else done();
@@ -98,7 +98,7 @@ export async function growMap(today, { limit = 150 } = {}) {
   if (busy) return { skipped: true }; busy = true; let boards = 0, n = 0;
   try {
     const learned = await learnEvents();
-    const q = db.prepare(`SELECT key, url, hint, name FROM spots WHERE ch = 'site' AND (status = 'todo' OR (status = 'fail' AND tries < 3 AND scouted_at < ?)  OR (status = 'none' AND seen > 0 AND scouted_at < ?) OR (status = 'page' AND scouted_at < ?)) ORDER BY status = 'todo' DESC, seen DESC, id LIMIT ?`).all(new Date(Date.now() - 3 * 86400_000).toISOString(), new Date(Date.now() - 30 * 86400_000).toISOString(), new Date(Date.now() - 7 * 86400_000).toISOString(), limit);
+    const q = db.prepare(`SELECT key, url, hint, name FROM spots WHERE ch = 'site' AND (status = 'todo' OR (status = 'fail' AND tries < 3 AND scouted_at < ?)  OR (status = 'none' AND seen > 0 AND scouted_at < ?) OR (status = 'page' AND scouted_at < ?)) ORDER BY status = 'todo' DESC, hint IS NULL, seen DESC, id`).all(new Date(Date.now() - 3 * 86400_000).toISOString(), new Date(Date.now() - 30 * 86400_000).toISOString(), new Date(Date.now() - 7 * 86400_000).toISOString()).filter((go => s => !/\.go\.kr$/.test(s.key) || go++ < 25)(0)).slice(0, limit); // 정부·지자체는 한 번에 25곳까지만
     await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) { const s = q.shift(); let r; if (db.prepare("SELECT 1 FROM spots WHERE status = 'refused' AND scouted_at > ? AND (key = ? OR key LIKE ?) LIMIT 1").get(new Date(Date.now() - 30 * 86400_000).toISOString(), root(s.key), '%.' + root(s.key))) continue; try { r = await scout(s.url, today, { hint: s.hint }); } catch (e) { r = { status: 'fail', sns: [] }; } if (r.status === 'later') continue; saveScout(s.key, r, today, { name: s.name }); n++; if (r.status === 'board') { boards++; for (const h of (r.near || []).slice(0, 20)) learn(`https://${h}/`, { src: 'near', seen: 0 }); } await sleep(300); } }));
     return { learned, scouted: n, boards };
   } finally { busy = false; }

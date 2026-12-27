@@ -6,7 +6,7 @@ import { extractEvent, findDates, assertPublicHost, readCapped, decode, clean } 
 import { robotsAllows, USER_AGENT, sleep, turn } from './fetch.js';
 
 const EVENT_WORD = /이벤트|응모|경품|퀴즈|당첨|추첨|선착순|기프티콘|챌린지|서포터즈|event|promotion/i;
-const NOT_EVENT = /당첨자|수상자|당첨\s*(후기|인증)|당첨\s*!|^(완료|종료|마감)(\s|$)|내가\s*(응모|당첨)|공지\/이벤트|이벤트\s*&\s*설문|결과\s*(발표|안내)|종료|지난|마감된|목록|더\s*보기|이용약관|개인정보|로그인|공지사항$|^이벤트$|^(진행\s*중인?\s*)?이벤트\s*(안내|전체|바로가기|게시판|보러가기)?$|^(이벤트|공연|공모전|뉴스|소식|혜택|행사|프로모션|공지)\s*[\/&·∙,]\s*[가-힣]{2,6}$|\d+\s*페이지$/;
+const NOT_EVENT = /당첨자|수상자|당첨\s*(후기|인증)|당첨\s*!|^(완료|종료|마감)(\s|$)|내가\s*(응모|당첨)|공지\/이벤트|이벤트\s*&\s*설문|결과\s*(발표|안내)|이벤트\s*(문의|기획|대행|신청하기|참여방법)|^(진행\s*중인?|현재|전체|모든|새로운)\s*이벤트\s*(\(\s*\d*\s*\)|\d+)?$|종료|지난|마감된|목록|더\s*보기|이용약관|개인정보|로그인|공지사항$|^이벤트$|^(진행\s*중인?\s*)?이벤트\s*(안내|전체|바로가기|게시판|보러가기)?$|^(이벤트|공연|공모전|뉴스|소식|혜택|행사|프로모션|공지)\s*[\/&·∙,]\s*[가-힣]{2,6}$|\d+\s*페이지$/;
 const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\//i;   // 당첨 후기·내 응모 내역 같은 곳
 const NOT_ORIGIN = /(^|\.)cafe\.(naver|daum)\.|supertoday|(^|\.)search\.(naver|daum)\./; // 단서로만 쓰는 곳은 읽지 않는다
 const PER_CHECK = 10;            // 한 번에 읽는 새 글 수

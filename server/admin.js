@@ -14,6 +14,7 @@ import { PAGES } from './crawler/pages.js';
 import { OPENLIST, runOpenList } from './crawler/openlist.js';
 import { find, findPlaces } from './find.js';
 import { robotsAllows, USER_AGENT, sleep } from './crawler/fetch.js';
+import { autoStats, runAuto, setting } from './auto.js';
 
 const METHODS = ['추첨', '선착순', '전원', '신청', '기타'];
 export const REJECT_REASONS = ['이벤트 아님', '중복', '이미 종료', '원본 못 찾음', '참여 조건 과함', '광고·홍보성', '기타'];
@@ -139,6 +140,9 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
     if (body.active != null) db.prepare('UPDATE watch_pages SET active = ? WHERE spot_id = ?').run(body.active ? 1 : 0, s.id);
     return { ok: true };
   });
+  // ── 자동 게시 ── 켜고 끄기, 지금 한 번 돌리기
+  admin('GET', '/api/admin/auto', () => ({ ...autoStats(today()), items: db.prepare(`SELECT id, title, host, benefit, deadline, link, reviewed_at, hidden, auto_note FROM events WHERE auto = 1 AND review = 'approved' AND deadline >= ? ORDER BY reviewed_at DESC LIMIT 60`).all(today()).map(e => ({ ...e, auto_note: undefined, proof: JSON.parse(e.auto_note || '{}') })) }));
+  admin('POST', '/api/admin/auto', async ({ body, who }) => { if ('on' in body) { setting.set('auto_publish', body.on ? '1' : '0'); log(who.name, body.on ? '자동 게시 켬' : '자동 게시 끔'); return autoStats(today()); } const r = await runAuto(today(), { limit: 20 }); need(!r.skipped, 409, '꺼져 있거나 이미 살펴보는 중이에요'); return { looked: r.looked || 0, posted: r.posted }; });
   admin('DELETE', '/api/admin/watch/:id', ({ params }) => { db.prepare('DELETE FROM watch_pages WHERE id = ?').run(+params.id); return { ok: true }; });
 
   // ── 쓰기: 임시저장 · 예약 · 게시 ──
@@ -181,7 +185,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
     else { const dup = sameLink(f.link, e?.id); need(!dup, 409, `이미 ${dup?.review === 'scheduled' ? '예약된' : '게시된'} 원본이에요 (#${dup?.id})`); need(live || !f.deadline || f.deadline >= (at ? kstDay(at) : today()), 400, at ? '올리는 날에는 이미 마감이에요' : '마감일이 지났어요'); }
     const review = { publish: 'approved', draft: 'draft', schedule: 'scheduled' }[act]; let id = e?.id;
     if (!e) id = Number(db.prepare(`INSERT INTO events (kind, source, ext_id, title, link, found_link, posted_at) VALUES ('event','admin',?,?,?,?,?)`).run(randomBytes(8).toString('hex'), f.title, f.link, f.link || null, now).lastInsertRowid);
-    db.prepare(`UPDATE events SET ${COLS.map(c => c === 'summary' && !live ? 'summary = COALESCE(?, summary)' : `${c} = ?`).join(', ')}, found_link = COALESCE(found_link, ?), review = ?, publish_at = ?, quality = 1, reject_reason = NULL WHERE id = ?`)
+    db.prepare(`UPDATE events SET ${COLS.map(c => c === 'summary' && !live ? 'summary = COALESCE(?, summary)' : `${c} = ?`).join(', ')}, found_link = COALESCE(found_link, ?), review = ?, publish_at = ?, quality = 1, auto = 0, reject_reason = NULL WHERE id = ?`)
       .run(...COLS.map(c => f[c]), e && !live ? e.link || null : null, review, at, id);
     if (act === 'publish') db.prepare(`UPDATE events SET reviewed_at = ?, link_status = CASE WHEN link = ? AND link_status IS NOT NULL THEN link_status ELSE 'ok' END, link_checked_at = CASE WHEN link = ? AND link_checked_at IS NOT NULL THEN link_checked_at ELSE ? END, hidden = CASE WHEN ? THEN hidden ELSE 0 END WHERE id = ?`).run(live ? e.reviewed_at : now, live ? e.link : '', live ? e.link : '', now, live ? 1 : 0, id);
     log(who.name, live ? '이벤트 고침' : { publish: '이벤트 게시', draft: '임시저장', schedule: `예약 ${body.publish_at?.replace('T', ' ')}` }[act], `#${id} ${f.title}`);
@@ -225,7 +229,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
   const drop = db.prepare(`UPDATE events SET review = 'rejected', reject_reason = ?, reviewed_at = ?, publish_at = NULL, pinned = 0 WHERE id = ?`);
   admin('POST', '/api/admin/events/:id/reject', ({ params, body, who }) => { need(REJECT_REASONS.includes(body.reason), 400, '이유를 골라 주세요'); const e = eventOf(params.id); drop.run(body.reason, new Date().toISOString(), e.id); log(who.name, e.review === 'approved' ? `이벤트 내림 (${body.reason})` : `반려 (${body.reason})`, `#${e.id} ${e.title}`); return { ok: true }; });
   admin('POST', '/api/admin/events/reject-many', ({ body, who }) => { need(REJECT_REASONS.includes(body.reason), 400, '이유를 골라 주세요'); const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Number.isInteger).slice(0, 300); let n = 0; for (const id of ids) if (db.prepare(`SELECT 1 FROM events WHERE id = ? AND review = 'pending'`).get(id)) { drop.run(body.reason, new Date().toISOString(), id); n++; } need(n, 400, '골라 둔 후보가 없어요'); log(who.name, `한꺼번에 반려 (${body.reason})`, `${n}건: ${ids.slice(0, 20).map(i => '#' + i).join(' ')}`); return { rejected: n }; });
-  admin('POST', '/api/admin/events/:id/reopen', ({ params, who }) => { const e = eventOf(params.id); need(e.review === 'rejected', 400, '반려했거나 내린 이벤트만 되돌릴 수 있어요'); db.prepare(`UPDATE events SET review = 'pending', reject_reason = NULL WHERE id = ?`).run(e.id); log(who.name, '확인 대기로 되돌림', `#${e.id} ${e.title}`); return { ok: true }; });
+  admin('POST', '/api/admin/events/:id/reopen', ({ params, who }) => { const e = eventOf(params.id); need(e.review === 'rejected', 400, '반려했거나 내린 이벤트만 되돌릴 수 있어요'); db.prepare(`UPDATE events SET review = 'pending', auto = 0, reject_reason = NULL WHERE id = ?`).run(e.id); log(who.name, '확인 대기로 되돌림', `#${e.id} ${e.title}`); return { ok: true }; });
 
   // ── 사용자가 알려 준 고칠 점 ──
   admin('GET', '/api/admin/fixes', () => ({ items: db.prepare(`SELECT f.*, e.title, e.link, e.deadline, e.announce_date, e.announce_url, e.winners, e.benefit, u.nickname

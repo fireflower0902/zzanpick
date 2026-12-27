@@ -31,6 +31,8 @@ const insertEvent = db.prepare(`
 
 let running = false;
 
+const lastOk = db.prepare('SELECT finished_at f FROM crawl_runs WHERE source = ? AND error IS NULL ORDER BY id DESC LIMIT 1');
+
 export async function runCrawl({ log = console.log } = {}) {
   if (running) return { skipped: true };
   running = true;
@@ -38,6 +40,7 @@ export async function runCrawl({ log = console.log } = {}) {
   try {
     for (const src of SOURCES) {
       if (src.enabled && !src.enabled()) { results.push({ source: src.key, skipped: 'disabled' }); continue; }
+      if (Date.now() - Date.parse(lastOk.get(src.key)?.f || 0) < 8 * 60_000) { results.push({ source: src.key, skipped: 'recent' }); continue; } // 서버를 연달아 다시 켜도 같은 곳을 바로 또 읽지 않는다
       const started = new Date().toISOString();
       const run = { source: src.key, fetched: 0, inserted: 0, error: null };
       try {

@@ -33,7 +33,7 @@ async function page(url) {
     if (!(await robotsAllows(c.href))) return { why: unverified.has(c.origin) ? 'norobots' : 'robots' };
     await turn(c.hostname);
     let r; try { r = await fetch(c, { redirect: 'manual', signal: AbortSignal.timeout(9000), headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'ko-KR,ko;q=0.9' } }); } catch (e) { if (/Timeout/.test(e.name)) strike(c.hostname); throw e; }
-    if ([401, 429].includes(r.status)) strike(c.hostname, true);
+    if ([401, 429].includes(r.status)) strike(c.hostname, r.status);
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { r.body?.cancel(); c = new URL(r.headers.get('location'), c); continue; }
     if (!r.ok || !/html|xml/.test(r.headers.get('content-type') || 'html')) { r.body?.cancel(); return { why: r.ok ? 'nothtml' : `http${r.status}` }; }
     const html = decode(await readCapped(r), r.headers.get('content-type') || '');
@@ -69,6 +69,17 @@ export function snsLinks(html) { const out = new Map(); for (const m of html.mat
 /** 홈페이지에 걸린 다른 기관·회사 홈페이지(패밀리 사이트, 유관기관) — 다음에 정찰할 곳 */
 export function neighbors(html, base) { const me = root(new URL(base).hostname), out = new Set(); for (const m of html.matchAll(/(?:href|value)\s*=\s*["'](https?:\/\/[^"'\s\/?#]+)/gi)) { try { const h = new URL(m[1]).hostname.toLowerCase(); if (root(h) !== me && isOwnSite('https://' + h) && /\.kr$|\.com$|\.net$|\.org$|\.co$|\.shop$|\.store$/.test(h)) out.add(h); } catch {} if (out.size >= 60) break; } return [...out]; }
 
+/** 이벤트 글 하나나 블로그 글이 아니라 '이벤트 게시판'인 주소인지: 주소의 끝이나 게시판 이름 칸이 이벤트여야 한다 */
+const EV_NAME = /^(m_?)?(event|evnt|evt|promotion|이벤트)s?([_-]?(list|main|board|page|zone|ing|now|index|bbs|l|all|home|안내|게시판|목록))?(\.\w{2,5})?$|^(bbs|board|cs|shop|news|now|current|ing|community|mall|company|notice)[_-]?(event|이벤트)s?([_-]?list)?(\.\w{2,5})?$/i;
+export const looksList = raw => {
+  try {
+    const u = new URL(raw), seg = decodeURIComponent(u.pathname).split('/').filter(Boolean), q = [...u.searchParams];
+    if (/(^|\/)(en|eng|english|cn|chn|jp|jpn|vn|tag|tags|search|login|member|blog|archives?|profile|portfolio_tag|write\.\w+)(\/|$)/i.test(decodeURIComponent(u.pathname)) || q.some(([k, v]) => /^(wr_id|no|idx|seq|num|uid|article\w*|event_?(no|id|idx|seq|cd)|bno|q)$/i.test(k) && v) || /view|detail|read/i.test(seg.at(-1) || '') || /^(view|detail|read)$/i.test(u.searchParams.get('mode') || '')) return false;
+    while (seg.length > 1 && /^\d{1,2}$/.test(seg.at(-1))) seg.pop(); // cafe24의 /board/event/8/
+    return EV_NAME.test(seg.at(-1) || '') || (/^(index|main|list|default)\.?\w*$/i.test(seg.at(-1) || '') && EV_NAME.test(seg.at(-2) || '')) || q.some(([k, v]) => /^(bo_table|bdid|id|code|board|bbsid|boardid|board_id|tb|table|db|bid|mid|tid|board_code|b_id|bbs)$/i.test(k) && /event|evnt|이벤트/i.test(v));
+  } catch { return false; }
+};
+
 /** 목록이 맞는지 채점: n 이벤트 링크 수, draw 응모형 낱말이 든 링크 수, latest 글 옆에 적힌 가장 최근 날짜 */
 export function scoreBoard(html, url, today, only = false, skip = null) {
   const l = eventLinks(html, url, { only, skip }); if (!l.length) return { n: 0, draw: 0 };
@@ -76,7 +87,7 @@ export function scoreBoard(html, url, today, only = false, skip = null) {
   return { form: l.form, n: l.length, draw: l.filter(x => HOT.test(x.text)).length, latest, sample: (l.find(x => HOT.test(x.text)) || l[0]).text.slice(0, 60) };
 }
 /** 홈페이지(또는 이벤트 글) 주소 → { status: board | page(이벤트 메뉴는 있으나 지금 목록이 비었거나 못 읽음) | none | robots | refused(접속 거절) | later(차례가 멀어 다음에) | fail | gone, board:{url,label,n,draw,latest,sample}, sns:[…] } */
-export async function scout(start, today, { hint = null, gap = 1000 } = {}) {
+export async function scout(start, today, { hint = null, gap = 1000, lean = false } = {}) {
   const out = { status: 'none', board: null, sns: [], name: null }; let best = null, menu = null; const homeLinks = new Set(); const seen = new Set(), queue = [];
   // s: 메뉴 이름 점수. 6 이상이면 이벤트만 올라오는 게시판으로 본다
   const take = (html, url, label, s) => {
@@ -84,12 +95,20 @@ export async function scout(start, today, { hint = null, gap = 1000 } = {}) {
     const ok = s >= 6 ? b.n >= 1 && (b.draw >= 1 || b.n >= 3) : s >= 4 ? b.draw >= 1 : s === 0 ? b.draw >= 1 && /이벤트|퀴즈|경품|추첨|응모|기프티콘/.test(b.sample) : b.draw >= 2;
     if (ok && (!best || rank > best.rank)) best = { url, label, n: b.n, draw: b.draw, latest: b.latest, sample: b.sample, form: b.form, rank }; else if (!ok && s >= 6 && !menu && /이벤트|event/i.test(label)) menu = { url, label };
   };
+  // 이벤트 게시판 주소를 이미 알면 그 한 쪽만 본다. 이름과 SNS 계정도 그 쪽의 머리말·꼬리말에서 얻는다
+  if (hint && looksList(hint)) {
+    let h; try { h = await page(hint); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; h = {}; } if (refused(new URL(hint).hostname)) return { ...out, status: 'refused' };
+    if (h.html) { seen.add(h.url); out.name = clean(h.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || h.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = new URL(h.url).origin + '/'; out.sns = snsLinks(h.html); out.near = neighbors(h.html, h.url); take(h.html, h.url, '이벤트', 6);
+      if (best && (best.draw < 1 || junk(`${out.name || ''} ${start}`, best))) best = null; if (best) { delete best.rank; out.status = 'board'; out.board = best; return out; } }
+    if (lean) return h.html && menu && looksList(h.url) && /[가-힣]/.test(plain(h.html).slice(0, 3000)) && !junk(out.name, { sample: '이벤트', url: hint, label: '' }) ? { ...out, status: 'page', board: { url: h.url, label: '이벤트', n: 0, draw: 0, latest: null, sample: null } } : { ...out, status: h.html ? 'none' : h.why === 'robots' ? 'robots' : 'fail', why: h.why };
+    await sleep(gap);
+  }
   let home; try { home = await page(start); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; if (refused(new URL(start).hostname)) return { ...out, status: 'refused' }; return { ...out, status: /ENOTFOUND/.test(e.code || e.cause?.code) ? 'gone' : 'fail', why: String(e.cause?.code || e.code || e.name || e.message).slice(0, 40) }; }
   if (!home.html) return { ...out, status: refused(new URL(start).hostname) ? 'refused' : home.why === 'robots' ? 'robots' : 'fail', why: home.why };
   out.name = clean(home.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || home.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = home.url; out.sns = snsLinks(home.html); out.near = neighbors(home.html, home.url);
   for (const m of home.html.matchAll(/href\s*=\s*["']([^"'#]+)/gi)) try { homeLinks.add(new URL(m[1].replace(/&amp;/g, '&'), home.url).href); } catch {}
   let c = boardCandidates(home.html, home.url); seen.add(home.url); if (/event/i.test(home.url)) take(home.html, home.url, '이벤트', 6);
-  if (hint && hint !== home.url) { await sleep(gap); const h = await page(hint).catch(() => ({})); if (h.html) { seen.add(h.url); out.sns.push(...snsLinks(h.html).filter(a => !out.sns.some(b => b.ch === a.ch && b.key === a.key))); for (const u of parents(h.html, h.url)) queue.push({ url: u, t: '글이 나온 게시판', s: 5 }); } }
+  if (hint && hint !== home.url && !seen.has(hint)) { await sleep(gap); const h = await page(hint).catch(() => ({})); if (h.html) { seen.add(h.url); out.sns.push(...snsLinks(h.html).filter(a => !out.sns.some(b => b.ch === a.ch && b.key === a.key))); for (const u of parents(h.html, h.url)) queue.push({ url: u, t: '글이 나온 게시판', s: 5 }); } }
   queue.push(...c.list.slice(0, 4));
   if (!c.list.some(x => x.s >= 4) && c.map) { await sleep(gap); const m = await page(c.map).catch(() => ({})); if (m.html) queue.unshift(...boardCandidates(m.html, m.url).list.filter(x => x.s >= 3).slice(0, 3)); }
   for (const q of queue.slice(0, 4)) { if (seen.has(q.url)) continue; seen.add(q.url); await sleep(gap); const p = await page(q.url).catch(() => ({})); if (p.html && !(p.url !== q.url && seen.has(p.url))) { seen.add(p.url); take(p.html, p.url, q.t, q.s); if (best && best.rank >= 12) break; } }

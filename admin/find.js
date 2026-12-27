@@ -1,7 +1,7 @@
 // 찾아오기: 단서로 원본 찾기, 붙여넣어 담기, 공식 페이지 지켜보기, 수집 상태 (docs/ADMIN.md)
 import { $, api, esc, toast, act, ago, mem, hook, head } from './lib.js';
-const TABS = [['cafe', '카페에서 찾기'], ['web', '블로그·웹·스레드'], ['app', '앱에서 본 것'], ['paste', '붙여넣어 담기'], ['map', '이벤트 지도'], ['pages', '지켜보는 게시판'], ['status', '수집 상태']];
-const tool = (on, html) => { $('#main').innerHTML = `${head('찾아오기', '이벤트를 찾아 확인 대기에 넣어요. 게시는 원본을 확인한 뒤에 따로 해요.')}<nav class="tabs" aria-label="찾는 방법">${TABS.map(([k, l]) => `<a href="#/find/${k}" ${k === on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav><div class="tool">${html}</div>`; };
+const TABS = [['cafe', '카페에서 찾기'], ['web', '블로그·웹·스레드'], ['app', '앱에서 본 것'], ['paste', '붙여넣어 담기'], ['auto', '자동 게시'], ['map', '이벤트 지도'], ['pages', '지켜보는 게시판'], ['status', '수집 상태']];
+const tool = (on, html) => { $('#main').innerHTML = `${head('찾아오기', '이벤트를 찾아 확인 대기에 넣어요. 기준에 맞는 것은 저절로 올라가고, 나머지는 보고 올려요.')}<nav class="tabs" aria-label="찾는 방법">${TABS.map(([k, l]) => `<a href="#/find/${k}" ${k === on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav><div class="tool">${html}</div>`; };
 const ST = { ok: '넣었어요', manual: '넣었어요', dup: '중복', over: '마감', sale: '할인 행사', maybe: '근거 부족', fail: '실패', bad: '형식 오류' };
 const resultRows = items => `<ul>${items.map(i => `<li class="${['ok', 'manual'].includes(i.status) ? '' : 'bad'}"><div><b>${ST[i.status]}</b> ${esc(i.text)}<br><span class="dim">${esc(i.url || '')}</span></div></li>`).join('')}</ul>`;
 // 붙여넣어 담기: 사람이 보고 있던 글을 복사해 넣으면 그 안에서 주최 측 주소만 골라 준다. 붙여넣은 글 자체는 서버로 보내지 않는다
@@ -119,6 +119,18 @@ export async function mapTool(f = { ch: '', st: 'board', q: '', page: 0 }) {
   document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { mapTool({ ...f, page: +b.dataset.pg }); scrollTo(0, 0); });
   document.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { await api(`/admin/map/${b.dataset.mv}`, { body: { active: +b.dataset.on } }); mapTool(f); });
   document.querySelectorAll('[data-mb]').forEach(b => b.onclick = async () => { const u = prompt('이벤트가 올라오는 게시판 주소를 넣어 주세요', 'https://'); if (!u || u === 'https://') return; try { await api(`/admin/map/${b.dataset.mb}`, { body: { board: u } }); toast('등록했어요. 30분 안에 처음 확인해요'); mapTool(f); } catch (err) { toast(err.message); } });
+}
+// 자동 게시: 켜고 끄기, 올린 근거, 올리지 않은 까닭
+export async function autoTool() {
+  const a = await api('/admin/auto');
+  tool('auto', `<p class="dim">주최 측 원본을 다시 읽어, 경품과 마감일이 글자로 적혀 있고 구매 조건이 없는 이벤트만 올려요. 조금이라도 애매하면 확인 대기에 남겨 둬요. 올린 것은 날마다 다시 읽고, 끝났거나 신고가 들어오면 바로 내려요.</p>
+    <dl class="nums"><div><dt>자동 게시</dt><dd>${a.on ? '켜짐' : '꺼짐'}</dd></div><div><dt>오늘 올린 것</dt><dd>${a.today} / ${a.per_day}</dd></div><div><dt>지금 보이는 것</dt><dd>${a.live}</dd></div><div><dt>살펴볼 차례</dt><dd>${a.waiting}</dd></div></dl>
+    <div class="actions"><button class="btn ${a.on ? 'ghost' : 'act'}" id="au-sw">${a.on ? '자동 게시 끄기' : '자동 게시 켜기'}</button>${a.on && a.waiting ? '<button class="btn act" id="au-go">지금 스무 개 살펴보기</button>' : ''}</div>
+    <h2>저절로 올린 이벤트 ${a.items.length}</h2><ul>${a.items.map(e => `<li><div><b><a href="#/events/live/${e.id}">${esc(e.title)}</a></b> ${e.hidden ? '<span class="chip bad">신고로 숨겨짐</span>' : ''}<br>${esc(e.host || '')} · ${esc(e.benefit || '')} · ${esc(e.deadline)} 마감 · ${ago(e.reviewed_at)}${Object.entries(e.proof).map(([k, v]) => `<br><span class="dim">${esc(k)} 근거: ${esc(v)}</span>`).join('')}</div><div class="actions"><a class="btn ghost sm" href="${esc(e.link)}" target="_blank" rel="noopener">원본</a><button class="btn ghost sm" data-ad="${e.id}">내리기</button></div></li>`).join('') || '<li class="dim">아직 저절로 올린 이벤트가 없어요</li>'}</ul>
+    <h2>올리지 않은 까닭</h2><ul>${a.why.map(w => `<li><div>${esc(w.why)}</div><span class="num">${w.n}</span></li>`).join('') || '<li class="dim">아직 살펴본 것이 없어요</li>'}</ul>`);
+  $('#au-sw').onclick = act(async () => { await api('/admin/auto', { body: { on: !a.on } }); toast(a.on ? '껐어요. 이미 올린 것은 그대로 보여요' : '켰어요. 20분마다 살펴봐요'); autoTool(); });
+  if ($('#au-go')) $('#au-go').onclick = act(async e => { e.target.disabled = true; e.target.textContent = '살펴보는 중…'; try { const r = await api('/admin/auto', { body: {} }); toast(`${r.looked}개를 보고 ${r.posted}개를 올렸어요`); } finally { hook.counts(); autoTool(); } });
+  document.querySelectorAll('[data-ad]').forEach(b => b.onclick = act(async () => { await api(`/admin/events/${b.dataset.ad}/reject`, { body: { reason: '기타' } }); toast('내렸어요. 다시 저절로 올라가지 않아요'); hook.counts(); autoTool(); }));
 }
 // 수집 상태: 어디서 언제 마지막으로 가져왔는지
 export async function statusTool() {
