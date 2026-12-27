@@ -43,9 +43,10 @@ export function saveScout(key, r, today, { src = null, name = null, url = null }
   put.run('site', key, nm, url || r.home || `https://${key}/`, 'todo', null, 0, src, null);
   const old = db.prepare("SELECT id, status FROM spots WHERE ch = 'site' AND key = ?").get(key), b = r.board, now = new Date().toISOString();
   if (r.status === 'board' || old.status !== 'board') db.prepare('UPDATE spots SET name = COALESCE(name, ?), status = ?, board = ?, label = ?, n = ?, draw = ?, latest = ?, sample = ?, scouted_at = ?, tries = tries + 1 WHERE id = ?').run(nm, r.status, b?.url || null, b?.label?.slice(0, 30) || null, b?.n ?? null, b?.draw ?? null, b?.latest || null, b?.sample || null, now, old.id);
-  for (const a of r.sns || []) put.run(a.ch, a.key, nm, a.url, 'api', null, 0, 'homepage', key);
+  const korean = /[가-힣]/.test(`${nm} ${r.name || ''}`) || /\.kr$/.test(key); // 해외 기관의 계정은 넣지 않는다
+  for (const a of r.sns || []) if (korean || a.ch === 'blog' || a.ch === 'kakao') put.run(a.ch, a.key, nm, a.url, 'api', null, 0, 'homepage', key);
   if (r.status === 'refused') db.prepare("UPDATE watch_pages SET active = 0 WHERE spot_id = ? OR spot_id IN (SELECT id FROM spots WHERE key = ? OR key LIKE ?)").run(old.id, root(key), '%.' + root(key));
-  if (r.status === 'board') { const g = gradeOf(b, today); if (g < 3) db.prepare('INSERT OR IGNORE INTO watch_pages (name, url, every_h, mixed, spot_id, form) VALUES (?,?,?,?,?,?)').run((nm || key).slice(0, 30), b.url, g === 1 ? 12 : 48, eventOnly(b) ? 0 : 1, old.id, b.form || null); }
+  if (r.status === 'board') { const g = gradeOf(b, today); db.prepare('DELETE FROM watch_pages WHERE spot_id = ? AND url <> ?').run(old.id, b.url); if (g < 3) db.prepare('INSERT OR IGNORE INTO watch_pages (name, url, every_h, mixed, spot_id, form) VALUES (?,?,?,?,?,?)').run((nm || key).slice(0, 30), b.url, g === 1 ? 12 : 48, eventOnly(b) ? 0 : 1, old.id, b.form || null); }
   return old.id;
 }
 
@@ -93,7 +94,7 @@ export async function traceOne() {
 
 let busy = false;
 /** 30분마다: 새 이벤트에서 배우고, 정찰하지 않은 곳을 몇십 곳씩 살핀다 */
-export async function growMap(today, { limit = 60 } = {}) {
+export async function growMap(today, { limit = 150 } = {}) {
   if (busy) return { skipped: true }; busy = true; let boards = 0, n = 0;
   try {
     const learned = await learnEvents();

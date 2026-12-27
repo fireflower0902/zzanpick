@@ -75,7 +75,7 @@ server/
     openlist.js      수집을 허용한 공개 이벤트 목록 (12시간에 한 번, 확인 대기로)
     watch.js         링크 일괄 등록, 이벤트 게시판에서 새 글 찾기 (게시판마다 12~48시간에 한 번)
     scout.js         홈페이지 주소 하나로 이벤트 게시판과 공식 SNS 계정 찾기 (한 사이트에 최대 6쪽, 1초 간격)
-    spots.js         이벤트 지도: 이벤트가 들어올 때마다 주최처를 더하고 30분마다 60곳씩 정찰
+    spots.js         이벤트 지도: 이벤트가 들어올 때마다 주최처를 더하고 30분마다 150곳씩 정찰
     crawl.js, run.js 수집 실행기
 demo/                휴대폰 시험판: 서버 코드를 브라우저 안에서 돌리는 대체 모듈(shim)과 SQLite(wasm)
 public/              모바일 SPA (index.html, styles.css, PWA manifest)

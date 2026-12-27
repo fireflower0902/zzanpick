@@ -163,7 +163,7 @@ export async function checkPage(page, today) {
 
 let busy = false;
 /** 확인할 때가 된 페이지를 서로 다른 사이트끼리 여섯 곳씩 나란히 본다. 살아 있는 이벤트 게시판은 12시간, 나머지는 이틀에 한 번 (손으로 등록한 곳은 6시간) */
-export async function runWatch(today, { limit = 90 } = {}) {
+export async function runWatch(today, { limit = 200 } = {}) {
   if (busy) return; busy = true;
   try {
     const now = Date.now(), q = db.prepare('SELECT * FROM watch_pages WHERE active = 1 ORDER BY last_checked IS NOT NULL, every_h, last_checked').all().filter(p => !p.last_checked || now - Date.parse(p.last_checked) > (p.every_h || EVERY_HOURS) * 3600_000).slice(0, limit), on = new Set();

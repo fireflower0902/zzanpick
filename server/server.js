@@ -507,8 +507,8 @@ server.listen(PORT, () => {
   const count = db.prepare('SELECT COUNT(*) c FROM deals').get().c;
   if (count === 0) runCrawl().catch(console.error);
   if (CRAWL_MIN > 0) { const list = () => runOpenList(today()).catch(console.error); setTimeout(list, 5000); setInterval(list, 30 * 60_000); } // 하루 두 번만 실제로 읽는다
-  if (CRAWL_MIN > 0) setInterval(() => runWatch(today()).catch(console.error), 30 * 60_000); // 페이지마다 정한 간격(6·12·48시간)에 한 번
-  if (CRAWL_MIN > 0) { const grow = () => growMap(today()).catch(console.error); setTimeout(grow, 60_000); setInterval(grow, 30 * 60_000); setInterval(() => traceOne().catch(console.error), 60_000); } // 이벤트 지도 넓히기
+  if (CRAWL_MIN > 0) { const watch = () => runWatch(today()).catch(console.error); setTimeout(watch, 20_000); setInterval(watch, 30 * 60_000); } // 페이지마다 정한 간격(6·12·48시간)에 한 번
+  if (CRAWL_MIN > 0) { const grow = () => growMap(today()).catch(console.error); setTimeout(grow, 6 * 60_000); setInterval(grow, 30 * 60_000); setInterval(() => traceOne().catch(console.error), 60_000); } // 이벤트 지도 넓히기
   if (CRAWL_MIN > 0) setInterval(() => runCrawl().catch(console.error), Math.max(10, CRAWL_MIN) * 60_000);
 });
 
