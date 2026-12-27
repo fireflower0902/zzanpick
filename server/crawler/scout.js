@@ -1,9 +1,10 @@
 // 이벤트 지도 정찰: 홈페이지 주소 하나를 주면 그 사이트의 '이벤트가 올라오는 게시판'과 공식 SNS 계정을 스스로 찾는다. (docs/SOURCES.md 13장)
 // 한 사이트에 최대 6쪽만, 1초 간격으로 읽고 robots.txt가 막은 곳은 읽지 않는다. 본문은 저장하지 않는다.
 import { assertPublicHost, readCapped, decode, clean } from './extract.js';
-import { robotsAllows, USER_AGENT, sleep, root, turn, strike, refused, unverified, Later } from './fetch.js';
+import { robotsAllows, USER_AGENT, sleep, root, turn, strike, refused, unverified, wrongDoor, Later } from './fetch.js';
 import { eventLinks, linkDates } from './watch.js';
 
+const LONG = 180_000;
 const HOT = /이벤트|퀴즈|경품|추첨|응모|기프티콘|댓글|소문내기|챌린지|서포터즈|공모|설문|룰렛|출석/;
 const SKIP = /당첨|종료|지난|마감|개인정보|로그인|회원가입|이용약관|채용|입찰|후기|FAQ/i;
 export { root };
@@ -30,12 +31,18 @@ export const hollow = b => b.n <= 2 && /(모두|전체|더)\s*보기\s*$|^\S{0,6
 export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label);
 const strip = h => h.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
-async function page(url) {
+/** 같은 사이트를 여는 다른 주소: 인증서가 www.에만 있거나 http로만 열리는 곳이 많다. 인증서 오류를 무시하고 열지는 않는다 */
+export const doors = raw => { const u = new URL(raw), h = u.hostname, sub = h.replace(/^www\./, '') !== root(h), w = sub ? [] : [/^www\./.test(h) ? h.slice(4) : 'www.' + h]; return [...w.map(x => `https://${x}/`), `http://${h}/`, ...w.map(x => `http://${x}/`)].filter(x => x !== raw); };
+async function front(start) {
+  let first = null; for (const u of [start, ...doors(start)]) { let r; try { r = await page(u); } catch (e) { if (!/ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED/.test(e.code || e.cause?.code)) throw e; r = { gone: e }; } first ||= r; if (r.html || !(r.gone || (r.why === 'norobots' && wrongDoor.has(new URL(u).origin)))) return r; }
+  if (first.gone) throw first.gone; return first;
+}
+async function page(url, wait) {
   let c = new URL(url);
   for (let hop = 0; hop < 5; hop++) {
     await assertPublicHost(c.hostname);
-    if (!(await robotsAllows(c.href))) return { why: unverified.has(c.origin) ? 'norobots' : 'robots' };
-    await turn(c.hostname);
+    if (!(await robotsAllows(c.href, wait))) return { why: unverified.has(c.origin) ? 'norobots' : 'robots' };
+    await turn(c.hostname, wait);
     let r; try { r = await fetch(c, { redirect: 'manual', signal: AbortSignal.timeout(9000), headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'ko-KR,ko;q=0.9' } }); } catch (e) { if (/Timeout/.test(e.name)) strike(c.hostname); throw e; }
     if ([401, 429].includes(r.status)) strike(c.hostname, r.status);
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { r.body?.cancel(); c = new URL(r.headers.get('location'), c); continue; }
@@ -117,17 +124,17 @@ export async function scout(start, today, { hint = null, gap = 1000, lean = fals
     if (lean) return h.html && menu && looksList(h.url) && /[가-힣]/.test(plain(h.html).slice(0, 3000)) && !junk(out.name, { sample: '이벤트', url: hint, label: '' }) ? { ...out, status: 'page', board: { url: h.url, label: '이벤트', n: 0, draw: 0, latest: null, sample: null } } : { ...out, status: h.html ? 'none' : h.why === 'robots' ? 'robots' : 'fail', why: h.why };
     await sleep(gap);
   }
-  let home; try { home = await page(start); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; if (refused(new URL(start).hostname)) return { ...out, status: 'refused' }; return { ...out, status: /ENOTFOUND/.test(e.code || e.cause?.code) ? 'gone' : 'fail', why: String(e.cause?.code || e.code || e.name || e.message).slice(0, 40) }; }
+  let home; try { home = await front(start); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; if (refused(new URL(start).hostname)) return { ...out, status: 'refused' }; return { ...out, status: /ENOTFOUND/.test(e.code || e.cause?.code) ? 'gone' : 'fail', why: String(e.cause?.code || e.code || e.name || e.message).slice(0, 40) }; }
   if (!home.html) return { ...out, status: refused(new URL(start).hostname) ? 'refused' : home.why === 'robots' ? 'robots' : 'fail', why: home.why };
   out.name = clean(home.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || home.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = home.url; out.sns = snsLinks(home.html); out.near = neighbors(home.html, home.url);
   for (const m of home.html.matchAll(/href\s*=\s*["']([^"'#]+)/gi)) try { homeLinks.add(new URL(m[1].replace(/&amp;/g, '&'), home.url).href); } catch {}
   const words = plain(home.html); if (words.length > 200 && !/[가-힣]{2}/.test(words) && !/<html[^>]+lang\s*=\s*["']ko/i.test(home.html)) return { ...out, sns: [], near: [], why: '한글 없음' };
   let c = boardCandidates(home.html, home.url); seen.add(home.url); if (/event/i.test(home.url)) take(home.html, home.url, '이벤트', 6);
-  if (hint && hint !== home.url && !seen.has(hint)) { await sleep(gap); const h = await page(hint).catch(() => ({})); if (h.html) { seen.add(h.url); out.sns.push(...snsLinks(h.html).filter(a => !out.sns.some(b => b.ch === a.ch && b.key === a.key))); for (const u of parents(h.html, h.url)) queue.push({ url: u, t: '글이 나온 게시판', s: 5 }); } }
-  if (!c.list.some(x => x.s >= 6)) { await sleep(gap); const from = async u => { const x = await page(u).catch(() => ({})); return x.html ? sitemapBoards(x.html, home.url) : { list: [] }; }; let m = await from(new URL('/sitemap.xml', home.url).href); if (!m.list.length && m.child) { await sleep(gap); m = await from(m.child); } queue.push(...m.list.map(url => ({ url, t: '이벤트', s: 6 }))); }
+  if (hint && hint !== home.url && !seen.has(hint)) { await sleep(gap); const h = await page(hint, LONG).catch(() => ({})); if (h.html) { seen.add(h.url); out.sns.push(...snsLinks(h.html).filter(a => !out.sns.some(b => b.ch === a.ch && b.key === a.key))); for (const u of parents(h.html, h.url)) queue.push({ url: u, t: '글이 나온 게시판', s: 5 }); } }
+  if (!c.list.some(x => x.s >= 6)) { await sleep(gap); const from = async u => { const x = await page(u, LONG).catch(() => ({})); return x.html ? sitemapBoards(x.html, home.url) : { list: [] }; }; let m = await from(new URL('/sitemap.xml', home.url).href); if (!m.list.length && m.child) { await sleep(gap); m = await from(m.child); } queue.push(...m.list.map(url => ({ url, t: '이벤트', s: 6 }))); }
   queue.push(...c.list.slice(0, 4));
-  if (!c.list.some(x => x.s >= 4) && c.map) { await sleep(gap); const m = await page(c.map).catch(() => ({})); if (m.html) queue.unshift(...boardCandidates(m.html, m.url).list.filter(x => x.s >= 3).slice(0, 3)); }
-  for (const q of queue.slice(0, 4)) { if (seen.has(q.url)) continue; seen.add(q.url); await sleep(gap); const p = await page(q.url).catch(() => ({})); if (p.html && !(p.url !== q.url && seen.has(p.url))) { seen.add(p.url); take(p.html, p.url, q.t, q.s); if (best && best.rank >= 12) break; } }
+  if (!c.list.some(x => x.s >= 4) && c.map) { await sleep(gap); const m = await page(c.map, LONG).catch(() => ({})); if (m.html) queue.unshift(...boardCandidates(m.html, m.url).list.filter(x => x.s >= 3).slice(0, 3)); }
+  for (const q of queue.slice(0, 4)) { if (seen.has(q.url)) continue; seen.add(q.url); await sleep(gap); const p = await page(q.url, LONG).catch(() => ({})); if (p.html && !(p.url !== q.url && seen.has(p.url))) { seen.add(p.url); take(p.html, p.url, q.t, q.s); if (best && best.rank >= 12) break; } }
   if (!best && !menu) take(home.html.replace(/<a\b[^>]*>\s*(이벤트|event)\s*<\/a>/gi, ''), home.url, '첫 화면', 0); // 게시판은 없지만 첫 화면에 이벤트 글이 걸린 곳
   if (!best && menu) { out.status = 'page'; out.board = { url: menu.url.replace(/;jsessionid=[^?#]*/i, ''), label: menu.label, n: 0, draw: 0, latest: null, sample: null }; }
   if (best && junk(`${out.name || ''} ${start}`, best)) best = null;
