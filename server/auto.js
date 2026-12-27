@@ -77,11 +77,14 @@ export function hostOf(host, pageTitle, spotName = null) {
   return host || null;
 }
 
+/** 목록의 설명까지 한 줄로 붙어 온 제목: 앞의 '…이벤트'까지만 쓴다. 자를 자리가 없으면 그대로 둔다(너무 길어 올리지 않는다) */
+const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설문\s*조사|챌린지|투표)(\s*이벤트)?(?=[\s,!.｜|:~(]|$)/)?.[0] || t;
+
 /** 원본(r = extractEvent 결과)을 보고 올려도 되는지 정한다 → { ok, why, f(고칠 값), proof(근거 문장) } */
 export function judge(e, r, today) {
   const no = why => ({ ok: false, why }); if (!r.ok || r.manual || !r.text) return no('원본을 글자로 읽을 수 없음');
   const text = r.text, lines = text.split('\n').map(s => s.trim()).filter(s => s.length >= 4), real = lines.filter(l => !MENU.test(l)), page = r.fields.title || '', host = new URL(r.final_url).hostname;
-  const title = tidy(coreTitle(e.title, text)) || tidy(page), all = `${title}\n${page}`;
+  const whole = tidy(coreTitle(e.title, text)) || tidy(page), title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
   if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
