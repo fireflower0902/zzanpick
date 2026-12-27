@@ -28,7 +28,10 @@ export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:
 /** 지도에 넣지 않을 곳: 한글이 없는 해외 행사 일정, 도박·불법 공유, 할인만 올리는 의원 광고, 당첨자 명단 */
 const NEWS = /신문|일보|뉴스|방송|저널|매거진|트리뷴|타임[스즈]|미디어$|news|press|journal|daily|ytn/i; // 기사 제목의 '퀴즈'·'경품'은 이벤트가 아니다
 export const hollow = b => b.n <= 2 && /(모두|전체|더)\s*보기\s*$|^\S{0,6}\s*이벤트\s*([\d+\s]*|규약|작성하기|바로\s*가기|게시판|목록|안내)\s*$|보상\s*요청\s*$/.test(b.sample || ''); // 메뉴 글자만 걸린 곳: 게시판은 맞지만 지금 글이 없다
-export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|홀덤|슬롯|파일(마루|노리|조|시티|콕)|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|비아그라|시알리스|발기부전|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label)
+/** 첫 화면에 걸린 상품 이름이나 메뉴 설명: 이벤트 글이 아니다 */
+const GOODS = /\d,\d{3}\s*원|풍선|(?<!회)용품|소품|트로피|감사패|용돈|응모함|모금함|추첨기|피규어|1\s*\+\s*1|특가|이벤트\s*(플라워|의상|가격|상품|케이크)|이벤트\s*[)\]]\s*[A-Z]{1,3}\d{2,}|안내해\s*드립니다|만나\s*보세요\.?$|시뮬레이션|(추첨|응모)\s*신청\s*현황|(공지\s*사항|이벤트)\s*(&|및)\s*(이벤트|홍보|공지\s*사항)\s*$/;
+const SHADY = /누누\s*티비|noonoo|티비몬|무료\s*웹툰|룸\s*알바|노래방\s*알바|도우미\s*알바|유흥\s*알바|밤\s*알바|셔츠룸|전자\s*담배|액상|베이포|vape/i;
+export const junk = (name, b) => SHADY.test(`${name} ${b.sample}`) || (b.label === '첫 화면' && b.n <= 2 && GOODS.test(b.sample || '')) || (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|홀덤|슬롯|파일(마루|노리|조|시티|콕)|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|비아그라|시알리스|발기부전|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label)
   || /용품|판촉물/.test(b.label || '') || /\/goods\/goods_(list|view)|(?<!\/board)\/product\/(list|detail|project|maker)|\/shop\/(shopbrand|shopdetail|list|item)\.|\/category\/[^/]*(경품|이벤트\s*상품|기획전)/i.test((() => { try { return decodeURI(b.url || ''); } catch { return b.url || ''; } })()); // 게시판이 아니라 상품 진열대
 const strip = h => h.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
