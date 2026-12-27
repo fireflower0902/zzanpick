@@ -28,7 +28,8 @@ export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:
 /** 지도에 넣지 않을 곳: 한글이 없는 해외 행사 일정, 도박·불법 공유, 할인만 올리는 의원 광고, 당첨자 명단 */
 const NEWS = /신문|일보|뉴스|방송|저널|매거진|트리뷴|타임[스즈]|미디어$|news|press|journal|daily|ytn/i; // 기사 제목의 '퀴즈'·'경품'은 이벤트가 아니다
 export const hollow = b => b.n <= 2 && /(모두|전체|더)\s*보기\s*$|^\S{0,6}\s*이벤트\s*([\d+\s]*|규약|작성하기|바로\s*가기|게시판|목록|안내)\s*$|보상\s*요청\s*$/.test(b.sample || ''); // 메뉴 글자만 걸린 곳: 게시판은 맞지만 지금 글이 없다
-export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|비아그라|시알리스|발기부전|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label);
+export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|홀덤|슬롯|파일(마루|노리|조|시티|콕)|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|비아그라|시알리스|발기부전|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label)
+  || /용품|판촉물/.test(b.label || '') || /\/goods\/goods_(list|view)|(?<!\/board)\/product\/(list|detail|project|maker)|\/shop\/(shopbrand|shopdetail|list|item)\.|\/category\/[^/]*(경품|이벤트\s*상품|기획전)/i.test((() => { try { return decodeURI(b.url || ''); } catch { return b.url || ''; } })()); // 게시판이 아니라 상품 진열대
 const strip = h => h.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
 /** 같은 사이트를 여는 다른 주소: 인증서가 www.에만 있거나 http로만 열리는 곳이 많다. 인증서 오류를 무시하고 열지는 않는다 */
