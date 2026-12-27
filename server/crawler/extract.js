@@ -201,7 +201,11 @@ export function findDates(line, now = new Date()) {
     let y = m[1] ? +m[1] : lastYear ?? now.getFullYear();
     if (!m[1] && lastYear == null) {
       const cand = new Date(y, mo - 1, d);
-      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate())) y += 1;
+      // 두 달 넘게 지난 날짜는, 내년으로 넘겨도 넉 달 안일 때만 내년 것으로 본다 (12월에 본 '7월 4일'은 내년이 아니라 지난여름이다)
+      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()) && new Date(y + 1, mo - 1, d) - now < 120 * 86400_000) y += 1;
+      // 요일이 적혀 있으면 그 요일이 맞는 해로 본다 (작년에 올린 '12/31(수)')
+      const w = line.slice(m.index + m[0].length).match(/^\s*\.?\s*[(\[]\s*([일월화수목금토])(?:요일)?\s*[)\]]/)?.[1], fits = v => '일월화수목금토'[new Date(v, mo - 1, d).getDay()] === w;
+      if (w && !fits(y)) y = [1, 2, 3, 4, 5].map(n => y - n).find(fits) ?? y; // 요일이 어긋나면 지난 회차의 글이다
     }
     if (m[1]) lastYear = y;
     found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
@@ -211,6 +215,13 @@ export function findDates(line, now = new Date()) {
     if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4)) found[i] = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
   }
   return found;
+}
+
+/** 목록에서 온 제목에 '4일 남음 … 22명 응모' 같은 글자가 붙어 있으면, 원본에 한 줄로 적힌 제목만 남긴다 */
+export function coreTitle(raw, text) {
+  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(String(raw || '')); let best = '';
+  for (const l of String(text || '').split('\n')) { const s = flat(l); if (s.length >= 10 && s.length <= 70 && s.length > best.length && t.length >= s.length + 6 && t.includes(s) && /이벤트|퀴즈|경품|추첨|응모|증정|설문|만족도|챌린지|인증샷/.test(s)) best = s; }
+  return best || t;
 }
 
 // ── 도우미 ──

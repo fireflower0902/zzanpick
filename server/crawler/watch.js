@@ -2,12 +2,12 @@
 // 커뮤니티를 거치지 않으므로 처음부터 원본 주소를 가진다. 게시는 여전히 운영자가 확인한 뒤에만 한다. (docs/ADMIN.md)
 import { createHash } from 'node:crypto';
 import { db } from '../db.js';
-import { extractEvent, findDates, assertPublicHost, readCapped, decode, clean } from './extract.js';
+import { extractEvent, findDates, coreTitle, assertPublicHost, readCapped, decode, clean } from './extract.js';
 import { robotsAllows, USER_AGENT, sleep, turn } from './fetch.js';
 
 const EVENT_WORD = /이벤트|응모|경품|퀴즈|당첨|추첨|선착순|기프티콘|챌린지|서포터즈|event|promotion/i;
 const NOT_EVENT = /당첨자|수상자|당첨\s*(후기|인증)|당첨\s*!|^(완료|종료|마감)(\s|$)|내가\s*(응모|당첨)|공지\/이벤트|이벤트\s*&\s*설문|결과\s*(발표|안내)|이벤트\s*(문의|기획|대행|신청하기|참여방법)|^(진행\s*중인?|현재|전체|모든|새로운)\s*이벤트\s*(\(\s*\d*\s*\)|\d+)?$|종료|지난|마감된|목록|더\s*보기|이용약관|개인정보|로그인|공지사항$|^이벤트$|^(진행\s*중인?\s*)?이벤트\s*(안내|전체|바로가기|게시판|보러가기)?$|^(이벤트|공연|공모전|뉴스|소식|혜택|행사|프로모션|공지)\s*[\/&·∙,]\s*[가-힣]{2,6}$|\d+\s*페이지$/;
-const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\//i;   // 당첨 후기·내 응모 내역 같은 곳
+const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\/|goods_list|mall_list|shopbrand|\/board\/product\/|\/product\/list|password\.php/i;   // 당첨 후기·내 응모 내역·상품 진열대·상품 후기 같은 곳
 const NOT_ORIGIN = /(^|\.)cafe\.(naver|daum)\.|supertoday|(^|\.)search\.(naver|daum)\./; // 단서로만 쓰는 곳은 읽지 않는다
 const PER_CHECK = 10;            // 한 번에 읽는 새 글 수
 export const EVERY_HOURS = 6;    // 손으로 등록한 페이지는 6시간에 한 번만
@@ -33,7 +33,7 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   fallbackTitle = fallbackTitle.replace(/^\s*(D-?\s?(\d+|DAY)|NEW|진행\s?중)\s*/i, '').replace(/\(\s*새\s*창\s*\)/g, '').replace(/\s*(이벤트\s*상세\s*정보|자세히\s*보기|바로가기).*$/, '').trim();
   const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; // 제목의 (~12/31)
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
-  const title = (fallbackTitle || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
+  const title = (coreTitle(fallbackTitle, r.text) || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
   if (onlyDraw && !r.manual && drawKind(title, r) === 'sale') return { url, status: 'sale', text: `${title} · 할인·판매 행사라 넣지 않았어요` };
   const blind = sure && (dated || !!period) && named(title, today) && (/robots/.test(r.notes?.[0]?.text || '') || (r.ok && r.text_len < 300)); // 글은 못 읽었지만 목록의 제목과 날짜로 이벤트가 분명한 것 → 사람이 확인
   if (sure && !blind && !sureDraw(title, r, today)) return { url, status: 'maybe', text: `${title} · 경품이나 마감일을 찾지 못해 넣지 않았어요` };
@@ -46,7 +46,7 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
 }
 
 /** 지도에서 저절로 온 글은 응모형이 분명할 때만: 제목이 이벤트이고, 앞으로 남은 마감일이나 경품·발표일이 원본에 있을 때 */
-const NOT_PRIZE = /입찰|계약|동호수|신입생|배정|분양|임대|채용|논문|특강|세미나|정답|대회\s*개최|제작|방영|예약|졸업|수강|장학|공모(전)?\s*(안내|공고)?$|다운(로드|받기)|\.(pdf|hwpx?|jpe?g|png|zip)\b|[{}<>]/i;
+const NOT_PRIZE = /입찰|계약|동호수|신입생|배정|분양|임대|채용|논문|특강|세미나|정답|대회\s*개최|제작|방영|예약|졸업|수강|장학|공모(전)?\s*(안내|공고)?$|다운(로드|받기)|신청합니다|참여합니다|(신청|접수)[이가]\s*완료|\.(pdf|hwpx?|jpe?g|png|zip)\b|[{}<>]/i;
 export function sureDraw(title, r, today) {
   const f = r.fields || {}, live = f.deadline && f.deadline >= today; if (NOT_PRIZE.test(title)) return false;
   if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|증정|쿠폰|만족도|설문|소문내기|인증샷|룰렛|챌린지/.test(title)) return !!(live && f.benefit && (f.winners || f.method === '추첨') && /(이벤트|응모|참여)\s*기간/.test(r.evidence?.deadline || '')); // 제목은 평범해도 본문에 이벤트 기간·경품·추첨이 있는 글
