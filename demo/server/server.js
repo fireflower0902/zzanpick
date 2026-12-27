@@ -12,7 +12,9 @@ const { rankApps, rewardsForApp, ratingStats, dedupeRewards, SORTS, GROUPS } = a
 const { runCrawl } = await import('./crawler/crawl.js');
 const { jjanScore } = await import('./crawler/clean.js');
 const { runWatch } = await import('./crawler/watch.js');
+const { growMap, traceOne } = await import('./crawler/spots.js');
 const { runOpenList } = await import('./crawler/openlist.js');
+const { runAuto, recheckAuto, sweep } = await import('./auto.js');
 const { registerAdmin, startAdmin, movedAdmin } = await import('./admin.js');
 const { registerEvents } = await import('./events.js');
 const { registerSpend } = await import('./spend.js');
@@ -327,7 +329,8 @@ route('POST', '/api/reports', ({ req, body }) => {
   db.prepare('INSERT OR IGNORE INTO reports (user_id, target_type, target_id, reason) VALUES (?,?,?,?)')
     .run(u.id, body.type, id, body.reason ? String(body.reason).slice(0, 100) : null);
   const n = db.prepare('SELECT COUNT(*) c FROM reports WHERE target_type = ? AND target_id = ?').get(body.type, id).c;
-  if (n >= REPORT_HIDE_AT) db.prepare(`UPDATE ${table} SET hidden = 1 WHERE id = ?`).run(id);
+  const hideAt = body.type === 'event' && db.prepare('SELECT auto FROM events WHERE id = ?').get(id).auto ? 1 : REPORT_HIDE_AT; // 사람이 보지 않고 올린 이벤트는 한 번만 신고돼도 내리고 확인한다
+  if (n >= hideAt) db.prepare(`UPDATE ${table} SET hidden = 1 WHERE id = ?`).run(id);
   return { ok: true };
 });
 
@@ -506,7 +509,9 @@ server.listen(PORT, () => {
   const count = db.prepare('SELECT COUNT(*) c FROM deals').get().c;
   if (count === 0) runCrawl().catch(console.error);
   if (CRAWL_MIN > 0) { const list = () => runOpenList(today()).catch(console.error); setTimeout(list, 5000); setInterval(list, 30 * 60_000); } // 하루 두 번만 실제로 읽는다
-  if (CRAWL_MIN > 0) setInterval(() => runWatch(today()).catch(console.error), 30 * 60_000); // 페이지마다 6시간에 한 번
+  if (CRAWL_MIN > 0) { const watch = () => runWatch(today()).catch(console.error); setTimeout(watch, 20_000); setInterval(watch, 30 * 60_000); } // 페이지마다 정한 간격(6·12·48시간)에 한 번
+  if (CRAWL_MIN > 0) { const grow = () => growMap(today()).catch(console.error); setTimeout(grow, 6 * 60_000); setInterval(grow, 15 * 60_000); setInterval(() => traceOne().catch(console.error), 60_000); } // 이벤트 지도 넓히기
+  if (CRAWL_MIN > 0) { const auto = async () => { try { sweep(today()); await recheckAuto(today()); await runAuto(today()); } catch (e) { console.error('auto', e); } }; setTimeout(auto, 3 * 60_000); setInterval(auto, 20 * 60_000); } // 기준에 맞는 이벤트 저절로 올리기
   if (CRAWL_MIN > 0) setInterval(() => runCrawl().catch(console.error), Math.max(10, CRAWL_MIN) * 60_000);
 });
 
