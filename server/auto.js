@@ -2,6 +2,7 @@
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
 import { extractEvent, findDates, clean, coreTitle } from './crawler/extract.js';
+import { COLLECTOR } from './crawler/scout.js';
 import { likeness } from './events.js';
 
 const plus = (d, n) => new Date(Date.parse(d) + n * 86400_000).toISOString().slice(0, 10);
@@ -90,7 +91,7 @@ export function judge(e, r, today) {
   { const a = grams(title), b = grams(text); if ([...a].filter(x => b.has(x)).length < a.size * .8) return no('원본에 같은 제목이 없음'); }
   if (OVER.test(text)) return no('끝났다고 적혀 있음');
   const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
-  if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && /대상|자격|참여|응모/.test(l) && LIMIT.test(l))) return no('참여 대상이 정해져 있음');
+  if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && ((/대상|자격|참여|응모/.test(l) && LIMIT.test(l)) || (/대상/.test(l) && /이용\s*(후|하신|한|완료|고객|회원)|(방문|수강|참가)\s*(하신|한|완료|고객|회원)/.test(l))))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const p = prizeOf(title, real); if (!p) return no('경품이 분명하지 않음');
@@ -101,7 +102,7 @@ export function judge(e, r, today) {
 }
 
 /** 주최 측이 아니라 이벤트를 모아 두는 곳·커뮤니티·기사: 읽지도 올리지도 않는다 */
-const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io|monthler|assaview|rewardrank|rewardtip|(^|\.)cools\.kr$|ecouponville|honeytong|busanzine|dategom|siteinfor|(^|\.)imyou\.com$/i;
+const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io/i;
 const log = (act, target) => db.prepare('INSERT INTO admin_logs (who, act, target) VALUES (?,?,?)').run('자동 게시', act, String(target).slice(0, 200));
 // 네이버 블로그는 글자가 있는 모바일 주소로 읽는다 (고객에게 보여 주는 주소는 그대로)
 const readable = u => u.replace(/^https?:\/\/blog\.naver\.com\//, 'https://m.blog.naver.com/');
@@ -117,7 +118,7 @@ export async function runAuto(today, { limit = 60, dry = false, read = extractEv
     const q = db.prepare(`SELECT e.*, (SELECT s.name FROM watch_links l JOIN watch_pages w ON w.id = l.page_id JOIN spots s ON s.id = w.spot_id WHERE l.url = e.link LIMIT 1) spot_name FROM events e WHERE e.review = 'pending' AND e.kind = 'event' AND e.source IN ${SOURCES} AND (e.auto_at IS NULL OR (e.auto_note = '접속 실패' AND e.auto_at < ?)) AND (e.deadline IS NULL OR e.deadline >= ?) ORDER BY e.deadline IS NULL, e.deadline LIMIT ?`).all(new Date(Date.now() - 20 * 3600_000).toISOString(), today, limit);
     await Promise.all(Array.from({ length: 5 }, async () => {
       while (q.length) {
-        const e = q.shift(); let j; if (AGGREGATOR.test(new URL(e.link).hostname)) j = { ok: false, why: '주최 측 주소가 아님' }; else try { const r = await read(readable(e.link)); j = !r.ok && !r.http_status && !r.manual ? { ok: false, why: '접속 실패' } : judge(e, r, today); if (r.final_url && j.ok) j.link = /m\.blog\.naver\.com/.test(r.final_url) ? e.link : r.final_url; } catch { j = { ok: false, why: '접속 실패' }; }
+        const e = q.shift(); let j; if ([AGGREGATOR, COLLECTOR].some(x => x.test(new URL(e.link).hostname))) j = { ok: false, why: '주최 측 주소가 아님' }; else try { const r = await read(readable(e.link)); j = !r.ok && !r.http_status && !r.manual ? { ok: false, why: '접속 실패' } : judge(e, r, today); if (r.final_url && j.ok) j.link = /m\.blog\.naver\.com/.test(r.final_url) ? e.link : r.final_url; } catch { j = { ok: false, why: '접속 실패' }; }
         // 확인과 저장은 이어서 한 번에 한다: 같은 원본, 비슷한 제목, 한 곳에서 너무 많이
         if (j.ok) {
           const f = j.f, others = db.prepare(`SELECT id, title, host, link, deadline FROM events WHERE id <> ? AND kind = 'event' AND (review IN ('approved','scheduled') OR (review = 'rejected' AND reject_reason IN ('중복','이벤트 아님','광고·홍보성'))) AND (deadline IS NULL OR deadline >= ?)`).all(e.id, today);

@@ -60,6 +60,10 @@ function parseRobots(txt) {
   return mine ? mine.rules : star.flatMap(g => g.rules);
 }
 
+/** 규칙은 열어 두고 설명 줄에 자동 수집을 거절한다고 적은 곳이 있다. 그 뜻을 따라 읽지 않는다 */
+const OPT_OUT = /^\s*#.*(do not (scrape|crawl or|harvest)|(scraping|automated (access|collection))[^.\n]{0,30} (is|are) (strictly )?(prohibited|forbidden|not (allowed|permitted))|(자동\s*수집|무단\s*(수집|크롤링|복제)|스크래핑)[^\n]{0,40}(하지\s*마|금지|불허|금합니다))/im;
+export const rulesOf = txt => (OPT_OUT.test(txt) ? [{ allow: false, path: '/' }] : parseRobots(txt));
+
 function isAllowed(rules, pathWithQuery) {
   // 가장 긴 매칭 규칙이 이긴다 (Google 해석 방식). 빈 Disallow는 전체 허용.
   let best = null;
@@ -82,7 +86,7 @@ export async function robotsAllows(url, maxWait) {
       const res = await fetch(u.origin + '/robots.txt', { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });
       if ([401, 429].includes(res.status)) strike(u.hostname, res.status); else if (res.ok) strikes.delete(root(u.hostname));
       if (res.status === 429 || res.status >= 500) throw new Error(`robots.txt HTTP ${res.status}`); // 잠깐 못 읽은 것이지 금지가 아니다. 이번에는 읽지 않고 다음에 다시 확인한다
-      entry = { rules: res.ok ? parseRobots(await res.text()) : [401, 403].includes(res.status) ? [{ allow: false, path: '/' }] : [], at: Date.now() }; // 규칙 파일부터 막는 곳은 자동 접근을 거절한 것으로 본다
+      entry = { rules: res.ok ? rulesOf(await res.text()) : [401, 403].includes(res.status) ? [{ allow: false, path: '/' }] : [], at: Date.now() }; // 규칙 파일부터 막는 곳은 자동 접근을 거절한 것으로 본다
     } catch (e) {
       if (e instanceof Later) throw e;
       if (/Timeout/.test(e.name)) strike(u.hostname); if (unverified.size > 5000) unverified.clear(); unverified.add(u.origin); if (e.cause && !/Timeout/.test(e.name)) { if (wrongDoor.size > 5000) wrongDoor.clear(); wrongDoor.add(u.origin); }
