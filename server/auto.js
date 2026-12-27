@@ -15,12 +15,12 @@ const NOUN = '네이버\\s?페이(?:\\s?포인트)?|N\\s?페이(?:\\s?포인트)
 const AMT = '(?:\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d)?\\s?(?:만|천)|\\d{4,6})\\s?원(?:\\s?(?:권|상당))?';
 const PRIZE = new RegExp(`(?:(${AMT})(?:의)?\\s*)?(?:(${BRAND})\\s*)?(?:(${AMT})\\s*)?(${NOUN})(?:\\s*[(]?(${AMT})[)]?)?`, 'i');
 const GIVE = /경품|증정|추첨|당첨|선물|드립니다|드려요|드리는|지급|시상|상품\s*[:：]|\d+\s*명/;
-const NOT_GIVE = /유효\s*기간|제세\s*공과금|수수료|관리\s*내역|구매|결제|환불|환전|분실|할인|판매|품절|교환\s*(방법|안내)|사용\s*(방법|안내)|주문|장바구니|잔액/;
+const NOT_GIVE = /유효\s*기간|제세\s*공과금|수수료|관리\s*내역|구매|결제|환불|환전|분실|할인|판매|품절|교환\s*(방법|안내)|사용\s*(방법|안내)|주문|장바구니|잔액|사전\s*예약|출시|신메뉴/;
 /** 글에서 경품 이름을 찾는다 → { name, line } | null */
 export function prizeOf(title, lines) {
   const pick = s => {
-    const m = PRIZE.exec(s); if (!m) return null; const [, a1, brand, a2, noun, a3] = m, amt = a1 || a2 || a3;
-    if (/^(도서|커피|치킨|피자|우산|인형|달력|굿즈)$/.test(noun) && !brand && !amt && !new RegExp(`${noun}[^가-힣]{0,3}(쿠폰|증정|지급|선물|\\d+\\s*(명|잔|개|마리|판|세트)|을|를|추첨)`).test(s)) return null; // 흔한 낱말은 준다는 말이 바로 붙어 있을 때만
+    const m = PRIZE.exec(s); if (!m) return null; const [, a1, brand, a2, noun, a3] = m, amt = a1 || a2 || a3; if (noun === '이용권' && !brand && !amt) return null; // 무엇을 이용하는지 알 수 없다
+    if (/^(도서|커피|치킨|피자|우산|인형|달력|굿즈|케이크)$/.test(noun) && !brand && !amt && !new RegExp(`${noun}[^가-힣]{0,3}(쿠폰|증정|지급|선물|\\d+\\s*(명|잔|개|마리|판|세트)|을|를|추첨)`).test(s)) return null; // 흔한 낱말은 준다는 말이 바로 붙어 있을 때만
     const neat = x => x.replace(/\s+/g, ' ').trim(); return [brand && neat(brand), neat(noun), amt && neat(amt).replace(/\s?상당$/, '')].filter(Boolean).join(' ').slice(0, 40);
   };
   if (GIVE.test(title) || /이벤트|퀴즈|설문/.test(title)) { const n = !/할인|판매/.test(title) && pick(title); if (n) return { name: n, line: title }; }
@@ -29,15 +29,15 @@ export function prizeOf(title, lines) {
 }
 
 // ── 마감일 ──
-const PERIOD = /(응모|참여|이벤트|행사|신청|접수|설문|투표|조사|퀴즈|진행|모집)\s*(기간|마감|일정|일시)|^\W{0,4}기\s*간|기간\s*[:：]|마감일?\s*[:：]/, UNTIL = /까지/, NOT_END = /발표|발송|배송|수령|유효|사용\s*기한|교환|전시|상영|운영\s*시간|환급|취소|휴무|점검|개인\s*정보|보유|이용\s*기간|게시\s*기간|구매/;
-/** 응모 마감일. 서로 다른 날짜가 섞여 있어 하나로 정할 수 없으면 null → { day, line } */
+const PERIOD = /(응모|참여|이벤트|행사|신청|접수|설문|투표|조사|퀴즈|진행|모집)\s*(기간|마감|일정|일시)|^\W{0,4}기\s*간|기간\s*[:：]|마감일?\s*[:：]/, UNTIL = /까지/, NOT_END = /발표|발송|배송|수령|유효|사용\s*기한|교환|전시|상영|운영\s*시간|환급|취소|휴무|점검|개인\s*정보|보유|이용\s*기간|게시\s*기간|구매|순회|개최|열립니다|축제/;
+/** 응모 마감일. 서로 다른 날짜가 섞여 있어 하나로 정할 수 없으면 null (지난 날짜가 섞여 있으면 옆 글이나 지난 회차의 날짜일 수 있다) → { day, line } */
 export function endOf(title, lines, today, hint = null) {
   const now = new Date(today + 'T03:00:00Z'), max = plus(today, 100), year = s => /20\d\d\s*[.\-\/년]|['’]\s?\d\d\s*[.\-\/년]|\d\d\.\d{1,2}\.\d{1,2}/.test(s);
   // 해가 적히지 않은 날짜는, 글에 요즘 날짜(연도 포함)가 있을 때만 올해 것으로 본다
   const recent = lines.some(l => [...l.matchAll(/(20\d\d)\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})/g)].some(m => { const d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; return d >= plus(today, -75) && d <= max; }));
   const get = re => { const m = new Map(); for (const l of [title, ...lines]) { if (l.length > 300 || !re.test(l) || NOT_END.test(l.replace(/당첨자?\s*발표.*/, ''))) continue; const d = days(l.replace(/당첨자?\s*발표.*/, ''), now).at(-1); if (d && (year(l) || recent)) m.set(d, l.slice(0, 120)); } return m; };
   const strong = get(PERIOD), weak = get(UNTIL);
-  for (const m of [strong, weak]) { const all = [...m.keys()], live = all.filter(d => d >= today); if (hint && m.has(hint) && hint >= today && hint <= max) return { day: hint, line: m.get(hint) }; if (live.length === 1 && all.length <= 2) return live[0] <= max ? { day: live[0], line: m.get(live[0]) } : null; if (all.length) return null; }
+  for (const m of [strong, weak]) { const all = [...m.keys()], live = all.filter(d => d >= today); if (hint && m.has(hint) && hint >= today && hint <= max) return { day: hint, line: m.get(hint) }; if (live.length === 1 && all.length === 1) return live[0] <= max ? { day: live[0], line: m.get(live[0]) } : null; if (all.length) return null; }
   return null;
 }
 /** '26.12.21 ~ 27.1.3' 처럼 두 자리 해가 붙은 날짜도 읽는다 */
@@ -46,11 +46,15 @@ const days = (l, now) => findDates(l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-
 // ── 올리지 않을 것 ──
 const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증/;
 const MENU = /주문\s*(배송)?\s*조회|주문\s*내역|구매\s*(후기|안전|평)|장바구니|에스크로|구매\s*조건\s*없|구매\s*없이|무통장/;
-const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|대학원생|신입생|졸업생|동문|조합원|회원사|입주민|입주자|원생|가맹점주|소속\s*(직원|기관|학생)|(대상|자격)[^\n]{0,30}(구민|시민|군민|도민|주민|거주)|[가-힣]{2,4}(구|시|군)에?\s*(거주|주소)|종사자|의료진|약사|간호사|교사|공무원/;
+const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|대학원생|신입생|졸업생|동문|조합원|회원사|입주민|입주자|원생|가맹점주|소속\s*(직원|기관|학생)|(대상|자격)[^\n]{0,30}(구민|시민|군민|도민|주민|거주)|[가-힣]{2,4}(구|시|군)에?\s*(거주|주소)|종사자|의료진|면허\s*번호|연회비|정회원|준회원|회비\s*(완납|납부)|사번|학번|약사|간호사|교사|공무원/;
 const MONEY = /수수료|무이자|대출|금리|환전|환율|청약|증권|계좌\s*개설|카드\s*(발급|신청)|보험|휴면|주식|펀드|코인|가상\s?자산|거래소|IRP|ISA\b/;
 const OTHER = /공모전|서포터즈|기자단|체험단|홍보대사|모집|선발|수강|교육생|강좌|특강|세미나|포럼|콘퍼런스|컨퍼런스|대회|콘테스트|마라톤|캠프|투어|워크숍|박람회|전시회|공연|채용|입찰|할인|특가|세일|판매|기획전|사전\s*예약|출시|멤버십|추천인|친구\s*(초대|추천)|당첨자|결과|종료|마감된/;
 const OVER = /종료된\s*이벤트\s*(입니다|이에요|예요)|이벤트[가는은]?\s*(이미\s*)?(종료|마감)\s*(되었|됐|했)|(응모|참여|접수|신청)[가는은이]?\s*(종료|마감)\s*(되었|됐)|조기\s*(종료|마감)/;
-const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}\s*기자\s|기사\s*제보/;
+const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}\s*기자\s|기사\s*(제보|입력|원문|본문)|전체\s*기사|입력\s*[:：]?\s*20\d\d\s?[.\-]|선호\s*(뉴스|매체)|사진\s*(출처|제공)?\s*[:：=]\s*[^\n]{0,30}(제공|인스타그램|공식)|보도\s*자료\s*(제공|배포)/;
+/** 게임 안에서만 쓰는 보상: 두 낱말 이상 나오면 게임 이벤트로 본다 */
+const GAME = /퀘스트|인게임|패치\s*노트|킬피드|길드|캐시샵|접속\s*(보상|유지)|출석\s*보상|미니\s*게임|스킨|서버\s*(점검|이전|통합)|레벨\s*\d|던전|몬스터|강화석|확률\s*공시|캐릭터\s*(생성|명)|닉네임\s*우편|우편함|점프맵/g;
+/** 다른 곳의 소식을 옮겨 적은 글 */
+const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본문|원문)\s*혹은\s*공고문|원문\s*(보기|바로\s*가기|링크)|주최\s*측\s*(홈페이지|사정)[^\n]{0,20}(확인|문의)/;
 const ASK = /추첨|당첨|선착순|경품|전원\s*(증정|지급)|100%\s*(증정|지급)/;
 const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시술|의원|치과|한의원|담배|주류|와인|위스키|맥주|소주/;
 
@@ -78,7 +82,7 @@ export function judge(e, r, today) {
   const text = r.text, lines = text.split('\n').map(s => s.trim()).filter(s => s.length >= 4), real = lines.filter(l => !MENU.test(l)), page = r.fields.title || '', host = new URL(r.final_url).hostname;
   const title = tidy(e.title) || tidy(page), all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
-  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사');
+  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
   if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
   if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음');
@@ -86,7 +90,7 @@ export function judge(e, r, today) {
   { const a = grams(title), b = grams(text); if ([...a].filter(x => b.has(x)).length < a.size * .8) return no('원본에 같은 제목이 없음'); }
   if (OVER.test(text)) return no('끝났다고 적혀 있음');
   const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
-  if (LIMIT.test(title) || real.some(l => l.length <= 200 && /대상|자격|참여|응모/.test(l) && LIMIT.test(l))) return no('참여 대상이 정해져 있음');
+  if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && /대상|자격|참여|응모/.test(l) && LIMIT.test(l))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const p = prizeOf(title, real); if (!p) return no('경품이 분명하지 않음');
@@ -97,7 +101,7 @@ export function judge(e, r, today) {
 }
 
 /** 주최 측이 아니라 이벤트를 모아 두는 곳·커뮤니티·기사: 읽지도 올리지도 않는다 */
-const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io/i;
+const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io|monthler|assaview/i;
 const log = (act, target) => db.prepare('INSERT INTO admin_logs (who, act, target) VALUES (?,?,?)').run('자동 게시', act, String(target).slice(0, 200));
 // 네이버 블로그는 글자가 있는 모바일 주소로 읽는다 (고객에게 보여 주는 주소는 그대로)
 const readable = u => u.replace(/^https?:\/\/blog\.naver\.com\//, 'https://m.blog.naver.com/');
