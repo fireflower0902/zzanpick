@@ -12,7 +12,7 @@ mkdirSync(dirname(DB_PATH), { recursive: true });
 export const db = new DatabaseSync(DB_PATH);
 // 선택적 필터에서 쓰지 않는 named parameter가 있어도 에러가 나지 않도록 한 prepare 헬퍼
 export const prep = sql => { const st = db.prepare(sql); st.setAllowUnknownNamedParameters(true); return st; };
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;'); // busy_timeout: 다른 스크립트가 쓰는 동안 오류 대신 기다린다
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (

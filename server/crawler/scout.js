@@ -20,10 +20,14 @@ export function accountOf(raw) {
   return null;
 }
 const SNS_HOST = /(^|\.)(instagram|youtube|facebook|twitter|x|threads|tiktok)\.(com|net)$|youtu\.be$|(^|\.)(naver|kakao)\.(com|me)$|forms\.gle$|google\.com$/;
-export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) && !SNS_HOST.test(u.hostname) && !/\.github\.io$|eventhouse|formlow|moaform|linktr\.ee|walla\.my|tally\.so|typeform|surveymonkey|opentest|litt\.ly|smore\.im|office\.com|cafe24\.com$|cdninstagram|fbcdn|coupang|11st|gmarket|auction\.co|aliexpress|temu|bit\.ly|me2\.|url\.kr|vo\.la|han\.gl|cafe\.(naver|daum)|ppomppu/.test(u.hostname); } catch { return false; } };
+// 주최 측이 아니라 이용자들이 글을 쓰는 곳, 파일 공유·성인 사이트: 지도에 넣지 않는다
+const NOT_HOST = /(^|\.)(inven|dmitory|muko|eomisae|itssa|orbi|theqoo|instiz|dcinside|fmkorea|ruliweb|clien|quasarzone|damoang|82cook|bobaedream|mlbpark|ygosu|humoruniv|todayhumor|etoland|slrclub|dogdrip|arca|extmovie|cobak|coinpan|gasengi|ilbe|pgr21|hygall|nate|zum|korcham-?bbs|bigfile|filenori|filejo|filecity|fileis|wedisk|yesfile|applefile|megafile|sharebox|bomtv|ondisk)\.|disk\d*\.|webhard|torrent|toon\d|sub(s|title)s?\.|(^|[.-])av(subs|dbs?|mov|gle|xxx|see|nori)\d*\.|jjtv|19(tv|sora)|yadong|sora(net)?\./i;
+export const isOwnSite = raw => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) && !SNS_HOST.test(u.hostname) && !NOT_HOST.test(u.hostname) && !/\.github\.io$|eventhouse|formlow|moaform|linktr\.ee|walla\.my|tally\.so|typeform|surveymonkey|opentest|litt\.ly|smore\.im|office\.com|cafe24\.com$|cdninstagram|fbcdn|coupang|11st|gmarket|auction\.co|aliexpress|(^|\.)temu\.|bit\.ly|me2\.|url\.kr|vo\.la|han\.gl|cafe\.(naver|daum)|ppomppu/.test(u.hostname); } catch { return false; } };
 
 /** 지도에 넣지 않을 곳: 한글이 없는 해외 행사 일정, 도박·불법 공유, 할인만 올리는 의원 광고, 당첨자 명단 */
-export const junk = (name, b) => !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|성인용품|유흥/.test(`${name} ${b.sample}`) || /성형외과|피부과|의원|치과|한의원|비뇨|클리닉/.test(name || '') || /winner|win_list|당첨/i.test(b.url + b.label);
+const NEWS = /신문|일보|뉴스|방송|저널|매거진|트리뷴|타임[스즈]|미디어$|news|press|journal|daily|ytn/i; // 기사 제목의 '퀴즈'·'경품'은 이벤트가 아니다
+export const hollow = b => b.n <= 2 && /(모두|전체|더)\s*보기\s*$|^\S{0,6}\s*이벤트\s*([\d+\s]*|규약|작성하기|바로\s*가기|게시판|목록|안내)\s*$|보상\s*요청\s*$/.test(b.sample || ''); // 메뉴 글자만 걸린 곳: 게시판은 맞지만 지금 글이 없다
+export const junk = (name, b) => (b.label === '첫 화면' && NEWS.test(`${name} ${b.url}`)) ||  !/[가-힣]/.test(b.sample || b.label || '') || /토토|카지노|바카라|슬롯|먹튀|P2P\s*사이트|웹하드|디스크$|파일\s*공유|성인용품|유흥|망사|가슴골|노출|야동|커뮤니티/.test(`${name} ${b.sample}`) || /성형외과|피부과|안과|의원|치과|한의원|비뇨|클리닉|clinic|호빠|룸싸롱|가라오케|분양|모델하우스|샘플|테스트|demo\d|대출/i.test(name || '') || /게시판\s*입니다|이벤트\s*배너|테스트\s*이벤트|청약|분양/.test(b.sample || '') || /winner|win_list|당첨/i.test(b.url + b.label);
 const strip = h => h.replace(/<(script|style|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const plain = h => clean(strip(h).replace(/<[^>]+>/g, ' '));
 async function page(url) {
@@ -86,11 +90,21 @@ export function scoreBoard(html, url, today, only = false, skip = null) {
   const latest = [...linkDates(html, l, today).values()].sort().at(-1) || null;
   return { form: l.form, n: l.length, draw: l.filter(x => HOT.test(x.text)).length, latest, sample: (l.find(x => HOT.test(x.text)) || l[0]).text.slice(0, 60) };
 }
+/** 검색엔진에 알려 주려고 공개한 주소 목록(sitemap.xml)에서 이벤트 게시판을 고른다. 메뉴를 스크립트로 그리는 사이트에 쓴다 */
+export function sitemapBoards(xml, base) {
+  const rb = root(new URL(base).hostname), n = new Map(); let child = null;
+  for (const m of xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)) { let u; try { u = new URL(m[1].replace(/&amp;/g, '&'), base); } catch { continue; } if (root(u.hostname) !== rb) continue; if (/\.xml(\.gz)?$/i.test(u.pathname)) { if (/event|promo|이벤트/i.test(decodeURIComponent(u.pathname)) && !/\.gz$/.test(u.pathname)) child ||= u.href; continue; }
+    if (/\/(event|events|promotion|promotions|evt)\/\d+\/?$/i.test(u.pathname) && !/\/board\//i.test(u.pathname)) { u.pathname = u.pathname.replace(/\/\d+\/?$/, ''); n.set(u.href, (n.get(u.href) || 0) + 1); continue; } // 글 주소 → 게시판
+    if (looksList(u.href)) n.set(u.href, (n.get(u.href) || 0) + 5); else { const i = u.pathname.search(/\/(event|events|promotion|promotions|evt)\//i); if (i >= 0) { const b = u.origin + u.pathname.slice(0, i) + u.pathname.slice(i).match(/^\/[^/]+/)[0]; if (looksList(b)) n.set(b, (n.get(b) || 0) + 1); } } }
+  return { child, list: [...n].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1] || a[0].length - b[0].length).slice(0, 2).map(x => x[0]) };
+}
+
 /** 홈페이지(또는 이벤트 글) 주소 → { status: board | page(이벤트 메뉴는 있으나 지금 목록이 비었거나 못 읽음) | none | robots | refused(접속 거절) | later(차례가 멀어 다음에) | fail | gone, board:{url,label,n,draw,latest,sample}, sns:[…] } */
 export async function scout(start, today, { hint = null, gap = 1000, lean = false } = {}) {
   const out = { status: 'none', board: null, sns: [], name: null }; let best = null, menu = null; const homeLinks = new Set(); const seen = new Set(), queue = [];
   // s: 메뉴 이름 점수. 6 이상이면 이벤트만 올라오는 게시판으로 본다
   const take = (html, url, label, s) => {
+    if (/login|signin|member\/join/i.test(new URL(url).pathname)) return;
     const b = scoreBoard(html, url, today, s >= 6, homeLinks), rank = (s >= 6 ? Math.max(b.draw, b.n / 2) * 3 : s >= 4 ? b.draw * 2 : b.draw);
     const ok = s >= 6 ? b.n >= 1 && (b.draw >= 1 || b.n >= 3) : s >= 4 ? b.draw >= 1 : s === 0 ? b.draw >= 1 && /이벤트|퀴즈|경품|추첨|응모|기프티콘/.test(b.sample) : b.draw >= 2;
     if (ok && (!best || rank > best.rank)) best = { url, label, n: b.n, draw: b.draw, latest: b.latest, sample: b.sample, form: b.form, rank }; else if (!ok && s >= 6 && !menu && /이벤트|event/i.test(label)) menu = { url, label };
@@ -107,8 +121,10 @@ export async function scout(start, today, { hint = null, gap = 1000, lean = fals
   if (!home.html) return { ...out, status: refused(new URL(start).hostname) ? 'refused' : home.why === 'robots' ? 'robots' : 'fail', why: home.why };
   out.name = clean(home.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || home.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = home.url; out.sns = snsLinks(home.html); out.near = neighbors(home.html, home.url);
   for (const m of home.html.matchAll(/href\s*=\s*["']([^"'#]+)/gi)) try { homeLinks.add(new URL(m[1].replace(/&amp;/g, '&'), home.url).href); } catch {}
+  const words = plain(home.html); if (words.length > 200 && !/[가-힣]{2}/.test(words) && !/<html[^>]+lang\s*=\s*["']ko/i.test(home.html)) return { ...out, sns: [], near: [], why: '한글 없음' };
   let c = boardCandidates(home.html, home.url); seen.add(home.url); if (/event/i.test(home.url)) take(home.html, home.url, '이벤트', 6);
   if (hint && hint !== home.url && !seen.has(hint)) { await sleep(gap); const h = await page(hint).catch(() => ({})); if (h.html) { seen.add(h.url); out.sns.push(...snsLinks(h.html).filter(a => !out.sns.some(b => b.ch === a.ch && b.key === a.key))); for (const u of parents(h.html, h.url)) queue.push({ url: u, t: '글이 나온 게시판', s: 5 }); } }
+  if (!c.list.some(x => x.s >= 6)) { await sleep(gap); const from = async u => { const x = await page(u).catch(() => ({})); return x.html ? sitemapBoards(x.html, home.url) : { list: [] }; }; let m = await from(new URL('/sitemap.xml', home.url).href); if (!m.list.length && m.child) { await sleep(gap); m = await from(m.child); } queue.push(...m.list.map(url => ({ url, t: '이벤트', s: 6 }))); }
   queue.push(...c.list.slice(0, 4));
   if (!c.list.some(x => x.s >= 4) && c.map) { await sleep(gap); const m = await page(c.map).catch(() => ({})); if (m.html) queue.unshift(...boardCandidates(m.html, m.url).list.filter(x => x.s >= 3).slice(0, 3)); }
   for (const q of queue.slice(0, 4)) { if (seen.has(q.url)) continue; seen.add(q.url); await sleep(gap); const p = await page(q.url).catch(() => ({})); if (p.html && !(p.url !== q.url && seen.has(p.url))) { seen.add(p.url); take(p.html, p.url, q.t, q.s); if (best && best.rank >= 12) break; } }

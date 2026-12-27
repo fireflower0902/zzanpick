@@ -1,7 +1,7 @@
 // 이벤트 지도: 이벤트가 '올라오는 곳'을 기억하고, 그 자리만 정기적으로 본다. (docs/SOURCES.md 13장)
 // 자라는 길: 확인 대기·게시된 이벤트의 원본, 뽐뿌 글 속 주최 측 주소, 운영자가 카페 등에서 보고 넣은 주소, 게시판을 찾은 사이트의 유관기관
 import { db } from '../db.js';
-import { accountOf, isOwnSite, scout, junk } from './scout.js';
+import { accountOf, isOwnSite, scout, junk, hollow } from './scout.js';
 import { cleanLink } from './watch.js';
 import { robotsAllows, USER_AGENT, sleep, root, strike, refused, unverified } from './fetch.js';
 import { readCapped, decode } from './extract.js';
@@ -40,6 +40,7 @@ export function gradeOf(b, today) { const ev = eventOnly(b); if (b.latest && b.l
 /** 정찰 결과를 저장한다. 게시판을 찾았으면 정기 확인 목록에도 올린다 */
 export function saveScout(key, r, today, { src = null, name = null, url = null } = {}) {
   key = siteKey(key); const nm = name || r.name || null; if (r.status === 'board' && junk(`${name || ''} ${r.name || ''}`, r.board)) r = { ...r, status: 'none', board: null };
+  if (r.status === 'board' && hollow(r.board)) r = r.board.label === '첫 화면' ? { ...r, status: 'none', board: null } : { ...r, status: 'page', board: { ...r.board, n: 0, draw: 0, latest: null, sample: null } };
   put.run('site', key, nm, url || r.home || `https://${key}/`, 'todo', null, 0, src, null);
   const old = db.prepare("SELECT id, status FROM spots WHERE ch = 'site' AND key = ?").get(key), b = r.board, now = new Date().toISOString();
   if (r.status === 'board' || old.status !== 'board') db.prepare('UPDATE spots SET name = COALESCE(name, ?), status = ?, board = ?, label = ?, n = ?, draw = ?, latest = ?, sample = ?, scouted_at = ?, tries = tries + 1 WHERE id = ?').run(nm, r.status, b?.url || null, b?.label?.slice(0, 30) || null, b?.n ?? null, b?.draw ?? null, b?.latest || null, b?.sample || null, now, old.id);
@@ -94,7 +95,7 @@ export async function traceOne() {
 
 let busy = false;
 /** 30분마다: 새 이벤트에서 배우고, 정찰하지 않은 곳을 몇십 곳씩 살핀다 */
-export async function growMap(today, { limit = 150 } = {}) {
+export async function growMap(today, { limit = 200 } = {}) {
   if (busy) return { skipped: true }; busy = true; let boards = 0, n = 0;
   try {
     const learned = await learnEvents();

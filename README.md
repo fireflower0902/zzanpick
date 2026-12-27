@@ -27,7 +27,7 @@
 Node.js 22.13 이상만 있으면 됩니다 (외부 패키지 없음).
 
 ```bash
-npm start          # http://localhost:5173  — 첫 실행 시 자동 수집, 이후 15분마다 (이벤트 지도는 30분마다 확인할 차례인지 봄)
+npm start          # http://localhost:5173  — 첫 실행 시 자동 수집, 이후 15분마다 (이벤트 지도는 15분마다 200곳씩 살핌)
 npm run crawl      # 수동 수집
 npm run reset      # DB 삭제 후 재수집
 ```
@@ -75,7 +75,7 @@ server/
     openlist.js      수집을 허용한 공개 이벤트 목록 (12시간에 한 번, 확인 대기로)
     watch.js         링크 일괄 등록, 이벤트 게시판에서 새 글 찾기 (게시판마다 12~48시간에 한 번)
     scout.js         홈페이지 주소 하나로 이벤트 게시판과 공식 SNS 계정 찾기 (한 사이트에 최대 6쪽, 1초 간격)
-    spots.js         이벤트 지도: 이벤트가 들어올 때마다 주최처를 더하고 30분마다 150곳씩 정찰
+    spots.js         이벤트 지도: 이벤트가 들어올 때마다 주최처를 더하고 15분마다 200곳씩 정찰
     crawl.js, run.js 수집 실행기
 demo/                휴대폰 시험판: 서버 코드를 브라우저 안에서 돌리는 대체 모듈(shim)과 SQLite(wasm)
 public/              모바일 SPA (index.html, styles.css, PWA manifest)
@@ -88,6 +88,11 @@ admin/               운영자 화면 (고객 서버에서는 열리지 않음).
 ```bash
 # 휴대폰 시험판 다시 올리기 (site/ 를 만들어 gh-pages 가지로 보냄)
 sh scripts/pages-push.sh
+
+# 이벤트 지도: 후보 넣기(앱이 천천히 살핌) / 정찰 결과 넣기 / 규칙이 바뀐 뒤 다시 판정
+node scripts/map-seeds.mjs 후보.json
+node scripts/map-import.mjs 결과.jsonl
+node scripts/map-clean.mjs --dry
 
 # 기능 설명서 다시 만들기 (내용은 scripts/features-data.mjs)
 node scripts/features.mjs
