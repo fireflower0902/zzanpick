@@ -100,7 +100,7 @@ export function eventLinks(html, base, { only = false, skip = null, form = null 
     const alt = m[2].match(/alt\s*=\s*["']([^"']{4,})["']/i)?.[1] || '';
     let text = clean(m[2].replace(/<[^>]+>/g, ' ')) || clean(alt);
     if (VAGUE.test(text) && /\d/.test(u.pathname + u.search) && /event|evnt|evt|promotion|view|detail|read/i.test(u.pathname + u.search)) text = beside(html, m.index, m.index + m[0].length, !!text) || text;
-    if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{/.test(text + u.href) || NOT_EVENT.test(text)) continue;
+    if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{|\{#|%7B/i.test(text + u.href) || NOT_EVENT.test(text)) continue;
     if (/\.(pdf|hwpx?|jpe?g|png|gif|zip|docx?|xlsx?)$|download/i.test(u.pathname)) continue; // 첨부파일
     if (!/\d|=/.test(u.pathname + u.search)) continue; // 글 번호가 없는 주소는 메뉴일 때가 많다
     if (!(EVENT_WORD.test(text) || /event|promotion/i.test(u.pathname))) { if (only && !skip?.has(u.href) && text.length >= 8 && /\d/.test(u.pathname + u.search)) { const k = shape(u); rest.has(k) || rest.set(k, new Map()); rest.get(k).set(u.href, text.slice(0, 140)); } continue; }
