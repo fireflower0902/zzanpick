@@ -123,7 +123,9 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
     }
     // "당첨되신 분은 12/24까지 확인 댓글" 처럼 당첨 이후 절차의 날짜는 응모 마감이 아니다
     const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
-    if (KW_PERIOD.test(line) && !afterWin) {
+    // 적립금·쿠폰의 유효기간, 여행·연구·보관 기간도 응모 마감이 아니다
+    const other = /(유효|사용|이용|적용|여행|투숙|연구|보유|보관|이용권|전시|공연|게시|수령)[^\s]{0,3}\s*(기간|기한|일정)/.test(line) && !/(응모|참여|이벤트|행사|신청|접수|모집|설문|투표)\s*(기간|마감|일정)/.test(line);
+    if (KW_PERIOD.test(line) && !afterWin && !other) {
       const end = dates[dates.length - 1];
       if (!seen.has(end)) { seen.add(end); out.candidates.deadline.push({ value: end, line: short, start: dates.length > 1 ? dates[0] : null }); }
     }
@@ -188,7 +190,7 @@ function prizePhrase(line) {
 
 /** 한 줄에서 날짜를 모두 찾아 YYYY-MM-DD 로. "2026.12.21 ~ 12.31", "12월 31일", "~12/31(수)" */
 export function findDates(line, now = new Date()) {
-  const found = [];
+  const found = [], dated = [];
   const re = /(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?/g;
   let lastYear = null;
   for (const m of line.matchAll(re)) {
@@ -201,18 +203,20 @@ export function findDates(line, now = new Date()) {
     let y = m[1] ? +m[1] : lastYear ?? now.getFullYear();
     if (!m[1] && lastYear == null) {
       const cand = new Date(y, mo - 1, d);
-      // 두 달 넘게 지난 날짜는, 내년으로 넘겨도 넉 달 안일 때만 내년 것으로 본다 (12월에 본 '7월 4일'은 내년이 아니라 지난여름이다)
-      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()) && new Date(y + 1, mo - 1, d) - now < 120 * 86400_000) y += 1;
+      // 두 달 넘게 지난 날짜는, 내년으로 넘겨도 100일 안일 때만 내년 것으로 본다 (12월에 본 '7월 4일'은 내년이 아니라 지난여름이다)
+      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()) && new Date(y + 1, mo - 1, d) - now < 100 * 86400_000) y += 1;
       // 요일이 적혀 있으면 그 요일이 맞는 해로 본다 (작년에 올린 '12/31(수)')
       const w = line.slice(m.index + m[0].length).match(/^\s*\.?\s*[(\[]\s*([일월화수목금토])(?:요일)?\s*[)\]]/)?.[1], fits = v => '일월화수목금토'[new Date(v, mo - 1, d).getDay()] === w;
       if (w && !fits(y)) y = [1, 2, 3, 4, 5].map(n => y - n).find(fits) ?? y; // 요일이 어긋나면 지난 회차의 글이다
     }
     if (m[1]) lastYear = y;
-    found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`); dated.push(!!m[1]);
   }
   // 범위 안에서 해를 넘기는 경우 ("2026.12.21 ~ 1.10") 보정
   for (let i = 1; i < found.length; i++) {
-    if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4)) found[i] = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
+    // 해가 적힌 날짜는 그대로 두고, 넘겨도 앞 날짜와 200일 안일 때만 넘긴다 ('공연 11월 22일 · 신청 마감 11월 19일'은 순서가 바뀐 것이지 내년이 아니다)
+    const next = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
+    if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4) && !dated[i] && Date.parse(next) - Date.parse(found[i - 1]) < 200 * 86400_000) found[i] = next;
   }
   return found;
 }

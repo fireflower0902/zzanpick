@@ -101,7 +101,7 @@ export function judge(e, r, today) {
 }
 
 /** 주최 측이 아니라 이벤트를 모아 두는 곳·커뮤니티·기사: 읽지도 올리지도 않는다 */
-const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io|monthler|assaview/i;
+const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io|monthler|assaview|rewardrank|rewardtip|(^|\.)cools\.kr$|ecouponville|honeytong|busanzine|dategom|siteinfor|(^|\.)imyou\.com$/i;
 const log = (act, target) => db.prepare('INSERT INTO admin_logs (who, act, target) VALUES (?,?,?)').run('자동 게시', act, String(target).slice(0, 200));
 // 네이버 블로그는 글자가 있는 모바일 주소로 읽는다 (고객에게 보여 주는 주소는 그대로)
 const readable = u => u.replace(/^https?:\/\/blog\.naver\.com\//, 'https://m.blog.naver.com/');
