@@ -72,6 +72,12 @@ export async function addMany(urls, source, today) {
 // 글 목록의 모양: 숫자만 다른 주소끼리 한 묶음으로 본다
 const shape = u => u.pathname.replace(/\d+/g, '#') + '?' + [...u.searchParams].filter(([k]) => !/page|pageindex|keyword|search/i.test(k)).map(([k, v]) => `${k}=${/\d/.test(v) || v.length > 24 ? '#' : v}`).sort().join('&');
 /** 목록 페이지에서 이벤트로 보이는 링크만 고른다. only: 이벤트만 올라오는 게시판이면 제목에 '이벤트'가 없어도 글 목록을 통째로 본다. skip: 첫 화면에도 있는 주소(메뉴) · form: 지난번에 알아낸 글 주소의 모양 */
+/** 그림이나 '자세히 보기'만 걸린 링크의 제목: 그림이면 뒤에, 단추면 앞에 적힌 글 (다른 링크를 넘어가지 않는다) */
+const VAGUE = /^(자세히|더|내용|상세|바로)?\s*(보기|가기|참여(하기)?|신청(하기)?|응모(하기)?)?$|^(view|read|learn|see)?\s*(more|detail|details|go)?$/i;
+function beside(html, from, to, before) {
+  const cut = before ? html.slice(Math.max(0, from - 900), from).split(/<\/a>|<li\b|<tr\b|<article\b/i).at(-1) : html.slice(to, to + 900).split(/<a\b|<\/li>|<\/tr>|<\/article>/i)[0];
+  const t = clean(cut.replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]+>/g, ' ')); return t.length >= 6 && t.length <= 300 && /[가-힣]/.test(t) ? t.slice(0, 120) : '';
+}
 export function eventLinks(html, base, { only = false, skip = null, form = null } = {}) {
   const out = new Map(), rest = new Map(); const b = new URL(base); const go = scriptLinks(html, base); // onclick으로만 이동하는 목록
   html = html.replace(/<script\b[\s\S]*?<\/script>|<template\b[\s\S]*?<\/template>|<!--[\s\S]*?-->/gi, ''); // 화면 틀(${title} 같은)이 링크로 잡히지 않게
@@ -82,7 +88,8 @@ export function eventLinks(html, base, { only = false, skip = null, form = null 
     let u; try { u = new URL(norm(new URL(href.replace(/&amp;/g, '&'), b).href)); } catch { continue; }
     if (u.hostname.replace(/^(www|m)\./, '') !== b.hostname.replace(/^(www|m)\./, '') || u.href === norm(base)) continue;
     const alt = m[2].match(/alt\s*=\s*["']([^"']{4,})["']/i)?.[1] || '';
-    const text = clean(m[2].replace(/<[^>]+>/g, ' ')) || clean(alt);
+    let text = clean(m[2].replace(/<[^>]+>/g, ' ')) || clean(alt);
+    if (VAGUE.test(text) && /\d/.test(u.pathname + u.search) && /event|evnt|evt|promotion|view|detail|read/i.test(u.pathname + u.search)) text = beside(html, m.index, m.index + m[0].length, !!text) || text;
     if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{/.test(text + u.href) || NOT_EVENT.test(text)) continue;
     if (/\.(pdf|hwpx?|jpe?g|png|gif|zip|docx?|xlsx?)$|download/i.test(u.pathname)) continue; // 첨부파일
     if (!/\d|=/.test(u.pathname + u.search)) continue; // 글 번호가 없는 주소는 메뉴일 때가 많다
