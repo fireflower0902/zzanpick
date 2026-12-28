@@ -1,7 +1,8 @@
 // 자동 게시: 주최 측 원본을 다시 읽어, 경품과 마감일이 글자로 적혀 있고 구매 조건이 없는 이벤트만 사람 없이 올린다. (docs/ADMIN.md)
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
-import { extractEvent, findDates, clean } from './crawler/extract.js';
+import { extractEvent, findDates, clean, coreTitle } from './crawler/extract.js';
+import { COLLECTOR, TELLER } from './crawler/scout.js';
 import { likeness } from './events.js';
 
 const plus = (d, n) => new Date(Date.parse(d) + n * 86400_000).toISOString().slice(0, 10);
@@ -15,12 +16,12 @@ const NOUN = '네이버\\s?페이(?:\\s?포인트)?|N\\s?페이(?:\\s?포인트)
 const AMT = '(?:\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d)?\\s?(?:만|천)|\\d{4,6})\\s?원(?:\\s?(?:권|상당))?';
 const PRIZE = new RegExp(`(?:(${AMT})(?:의)?\\s*)?(?:(${BRAND})\\s*)?(?:(${AMT})\\s*)?(${NOUN})(?:\\s*[(]?(${AMT})[)]?)?`, 'i');
 const GIVE = /경품|증정|추첨|당첨|선물|드립니다|드려요|드리는|지급|시상|상품\s*[:：]|\d+\s*명/;
-const NOT_GIVE = /유효\s*기간|제세\s*공과금|수수료|관리\s*내역|구매|결제|환불|환전|분실|할인|판매|품절|교환\s*(방법|안내)|사용\s*(방법|안내)|주문|장바구니|잔액/;
+const NOT_GIVE = /유효\s*기간|제세\s*공과금|수수료|관리\s*내역|구매|결제|환불|환전|분실|할인|판매|품절|교환\s*(방법|안내)|사용\s*(방법|안내)|주문|장바구니|잔액|사전\s*예약|출시|신메뉴/;
 /** 글에서 경품 이름을 찾는다 → { name, line } | null */
 export function prizeOf(title, lines) {
   const pick = s => {
-    const m = PRIZE.exec(s); if (!m) return null; const [, a1, brand, a2, noun, a3] = m, amt = a1 || a2 || a3;
-    if (/^(도서|커피|치킨|피자|우산|인형|달력|굿즈)$/.test(noun) && !brand && !amt && !new RegExp(`${noun}[^가-힣]{0,3}(쿠폰|증정|지급|선물|\\d+\\s*(명|잔|개|마리|판|세트)|을|를|추첨)`).test(s)) return null; // 흔한 낱말은 준다는 말이 바로 붙어 있을 때만
+    const m = PRIZE.exec(s); if (!m) return null; const [, a1, brand, a2, noun, a3] = m, amt = a1 || a2 || a3; if (noun === '이용권' && !brand && !amt) return null; // 무엇을 이용하는지 알 수 없다
+    if (/^(도서|커피|치킨|피자|우산|인형|달력|굿즈|케이크)$/.test(noun) && !brand && !amt && !new RegExp(`${noun}[^가-힣]{0,3}(쿠폰|증정|지급|선물|\\d+\\s*(명|잔|개|마리|판|세트)|을|를|추첨)`).test(s)) return null; // 흔한 낱말은 준다는 말이 바로 붙어 있을 때만
     const neat = x => x.replace(/\s+/g, ' ').trim(); return [brand && neat(brand), neat(noun), amt && neat(amt).replace(/\s?상당$/, '')].filter(Boolean).join(' ').slice(0, 40);
   };
   if (GIVE.test(title) || /이벤트|퀴즈|설문/.test(title)) { const n = !/할인|판매/.test(title) && pick(title); if (n) return { name: n, line: title }; }
@@ -29,15 +30,15 @@ export function prizeOf(title, lines) {
 }
 
 // ── 마감일 ──
-const PERIOD = /(응모|참여|이벤트|행사|신청|접수|설문|투표|조사|퀴즈|진행|모집)\s*(기간|마감|일정|일시)|^\W{0,4}기\s*간|기간\s*[:：]|마감일?\s*[:：]/, UNTIL = /까지/, NOT_END = /발표|발송|배송|수령|유효|사용\s*기한|교환|전시|상영|운영\s*시간|환급|취소|휴무|점검|개인\s*정보|보유|이용\s*기간|게시\s*기간|구매/;
-/** 응모 마감일. 서로 다른 날짜가 섞여 있어 하나로 정할 수 없으면 null → { day, line } */
+const PERIOD = /(응모|참여|이벤트|행사|신청|접수|설문|투표|조사|퀴즈|진행|모집)\s*(기간|마감|일정|일시)|^\W{0,4}기\s*간|기간\s*[:：]|마감일?\s*[:：]/, UNTIL = /까지/, NOT_END = /발표|발송|배송|수령|유효|사용\s*기한|교환|전시|상영|운영\s*시간|환급|취소|휴무|점검|개인\s*정보|보유|이용\s*기간|게시\s*기간|구매|순회|개최|열립니다|축제/;
+/** 응모 마감일. 서로 다른 날짜가 섞여 있어 하나로 정할 수 없으면 null (지난 날짜가 섞여 있으면 옆 글이나 지난 회차의 날짜일 수 있다) → { day, line } */
 export function endOf(title, lines, today, hint = null) {
   const now = new Date(today + 'T03:00:00Z'), max = plus(today, 100), year = s => /20\d\d\s*[.\-\/년]|['’]\s?\d\d\s*[.\-\/년]|\d\d\.\d{1,2}\.\d{1,2}/.test(s);
   // 해가 적히지 않은 날짜는, 글에 요즘 날짜(연도 포함)가 있을 때만 올해 것으로 본다
   const recent = lines.some(l => [...l.matchAll(/(20\d\d)\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})/g)].some(m => { const d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; return d >= plus(today, -75) && d <= max; }));
   const get = re => { const m = new Map(); for (const l of [title, ...lines]) { if (l.length > 300 || !re.test(l) || NOT_END.test(l.replace(/당첨자?\s*발표.*/, ''))) continue; const d = days(l.replace(/당첨자?\s*발표.*/, ''), now).at(-1); if (d && (year(l) || recent)) m.set(d, l.slice(0, 120)); } return m; };
   const strong = get(PERIOD), weak = get(UNTIL);
-  for (const m of [strong, weak]) { const all = [...m.keys()], live = all.filter(d => d >= today); if (hint && m.has(hint) && hint >= today && hint <= max) return { day: hint, line: m.get(hint) }; if (live.length === 1 && all.length <= 2) return live[0] <= max ? { day: live[0], line: m.get(live[0]) } : null; if (all.length) return null; }
+  for (const m of [strong, weak]) { const all = [...m.keys()], live = all.filter(d => d >= today); if (hint && m.has(hint) && hint >= today && hint <= max) return { day: hint, line: m.get(hint) }; if (live.length === 1 && all.length === 1) return live[0] <= max ? { day: live[0], line: m.get(live[0]) } : null; if (all.length) return null; }
   return null;
 }
 /** '26.12.21 ~ 27.1.3' 처럼 두 자리 해가 붙은 날짜도 읽는다 */
@@ -46,11 +47,15 @@ const days = (l, now) => findDates(l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-
 // ── 올리지 않을 것 ──
 const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증/;
 const MENU = /주문\s*(배송)?\s*조회|주문\s*내역|구매\s*(후기|안전|평)|장바구니|에스크로|구매\s*조건\s*없|구매\s*없이|무통장/;
-const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|대학원생|신입생|졸업생|동문|조합원|회원사|입주민|입주자|원생|가맹점주|소속\s*(직원|기관|학생)|(대상|자격)[^\n]{0,30}(구민|시민|군민|도민|주민|거주)|[가-힣]{2,4}(구|시|군)에?\s*(거주|주소)|종사자|의료진|약사|간호사|교사|공무원/;
+const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|대학원생|신입생|졸업생|동문|조합원|회원사|입주민|입주자|원생|가맹점주|소속\s*(직원|기관|학생)|(대상|자격)[^\n]{0,30}(구민|시민|군민|도민|주민|거주)|[가-힣]{2,4}(구|시|군)에?\s*(거주|주소)|종사자|의료진|면허\s*번호|연회비|정회원|준회원|회비\s*(완납|납부)|사번|학번|약사|간호사|교사|공무원/;
 const MONEY = /수수료|무이자|대출|금리|환전|환율|청약|증권|계좌\s*개설|카드\s*(발급|신청)|보험|휴면|주식|펀드|코인|가상\s?자산|거래소|IRP|ISA\b/;
 const OTHER = /공모전|서포터즈|기자단|체험단|홍보대사|모집|선발|수강|교육생|강좌|특강|세미나|포럼|콘퍼런스|컨퍼런스|대회|콘테스트|마라톤|캠프|투어|워크숍|박람회|전시회|공연|채용|입찰|할인|특가|세일|판매|기획전|사전\s*예약|출시|멤버십|추천인|친구\s*(초대|추천)|당첨자|결과|종료|마감된/;
 const OVER = /종료된\s*이벤트\s*(입니다|이에요|예요)|이벤트[가는은]?\s*(이미\s*)?(종료|마감)\s*(되었|됐|했)|(응모|참여|접수|신청)[가는은이]?\s*(종료|마감)\s*(되었|됐)|조기\s*(종료|마감)/;
-const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}\s*기자\s|기사\s*제보/;
+const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}\s*기자\s|기사\s*(제보|입력|원문|본문)|전체\s*기사|입력\s*[:：]?\s*20\d\d\s?[.\-]|선호\s*(뉴스|매체)|사진\s*(출처|제공)?\s*[:：=]\s*[^\n]{0,30}(제공|인스타그램|공식)|보도\s*자료\s*(제공|배포)/;
+/** 게임 안에서만 쓰는 보상: 두 낱말 이상 나오면 게임 이벤트로 본다 */
+const GAME = /퀘스트|인게임|패치\s*노트|킬피드|길드|캐시샵|접속\s*(보상|유지)|출석\s*보상|미니\s*게임|스킨|서버\s*(점검|이전|통합)|레벨\s*\d|던전|몬스터|강화석|확률\s*공시|캐릭터\s*(생성|명)|닉네임\s*우편|우편함|점프맵/g;
+/** 다른 곳의 소식을 옮겨 적은 글 */
+const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본문|원문)\s*혹은\s*공고문|원문\s*(보기|바로\s*가기|링크)|주최자\s*공지|주최\s*측\s*(홈페이지|사정)[^\n]{0,20}(확인|문의)/;
 const ASK = /추첨|당첨|선착순|경품|전원\s*(증정|지급)|100%\s*(증정|지급)/;
 const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시술|의원|치과|한의원|담배|주류|와인|위스키|맥주|소주/;
 
@@ -66,26 +71,32 @@ const grams = s => { const t = String(s).toLowerCase().replace(/[^0-9a-z가-힣]
 const plainTitle = s => s.replace(/이벤트|댓글|참여|하기|안내|공지|경품|증정|추첨|퀴즈|설문|조사|응모|[^가-힣a-z0-9]/gi, '');
 /** 도메인만 있는 주최 이름을 페이지 제목에서 찾은 이름으로 바꾼다 */
 export function hostOf(host, pageTitle, spotName = null) {
-  host = String(host || '').replace(/\s*[-|(]?\s*(대표|공식)?\s*(홈페이지|누리집|사이트|국문|한국어|공식몰|쇼핑몰)\)?\s*$/, '').replace(/\s*(대표|공식)$/, '').trim() || null;
+  host = String(host || '').replace(/^\s*[\[(]?\s*(event|이벤트|notice|공지(사항)?)\s*[\])]\s*.*$/i, '').replace(/\s*[-|(]?\s*(대표|공식)?\s*(홈페이지|누리집|사이트|국문|한국어|공식몰|쇼핑몰)\)?\s*$/, '').replace(/\s*(대표|공식)$/, '').trim() || null;
   if (host && !/^[\w.-]+\.\w{2,}$/.test(host)) return host;
   for (const x of [...String(pageTitle || '').split(/\s*[|<>»:–—·]\s*|\s-\s/).reverse(), ...String(spotName || '').split(/\s*[|<>»:–—·]\s*|\s-\s/)]) { const s = x.trim(); if (s.length >= 2 && s.length <= 18 && /[가-힣]/.test(s) && !/이벤트|공지|안내|게시판|홈페이지|소식|목록|상세|페이지|메인|뉴스|알림|환영|\d{2,}/.test(s)) return s; }
   return host || null;
 }
 
+/** 목록의 설명까지 한 줄로 붙어 온 제목: 앞의 '…이벤트'까지만 쓴다. 자를 자리가 없으면 그대로 둔다(너무 길어 올리지 않는다) */
+const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설문\s*조사|챌린지|투표)(\s*이벤트)?(?=[\s,!.｜|:~(]|$)/)?.[0] || t;
+
+/** '주최: ○○생명'처럼 적힌 이름이 이 사이트 이름과 다르면 남의 이벤트를 소개하는 글로 본다 */
+const byOther = (lines, site) => { const flat = s => s.toLowerCase().replace(/\(주\)|㈜|주식회사|[^0-9a-z가-힣]/g, ''); for (const l of lines) { const m = l.length <= 60 && l.match(/^\W{0,3}주최(?:사|자|기관)?\s*[:：]\s*([^,/·|(]{2,25})/); if (m && flat(m[1]).length >= 2 && !flat(site).includes(flat(m[1]))) return true; } return false; };
 /** 원본(r = extractEvent 결과)을 보고 올려도 되는지 정한다 → { ok, why, f(고칠 값), proof(근거 문장) } */
 export function judge(e, r, today) {
   const no = why => ({ ok: false, why }); if (!r.ok || r.manual || !r.text) return no('원본을 글자로 읽을 수 없음');
   const text = r.text, lines = text.split('\n').map(s => s.trim()).filter(s => s.length >= 4), real = lines.filter(l => !MENU.test(l)), page = r.fields.title || '', host = new URL(r.final_url).hostname;
-  const title = tidy(e.title) || tidy(page), all = `${title}\n${page}`;
+  const whole = tidy(coreTitle(e.title, text)) || tidy(page), title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
-  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사');
+  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (TELLER.test(page) || TELLER.test(e.host || '') || TELLER.test(r.fields.host || '')) return no('주최 측 주소가 아님'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
-  if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음');
+  if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
+  if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음'); if (/(대상|최우수상?|우수상|장려상|총?\s*상금)\s*\d[\d,]*\s*(만|천|백|원)/.test(title)) return no('공모전');
   if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|기프트콘|증정|만족도|설문|소문내기|인증샷|룰렛|챌린지|투표|댓글/.test(title)) return no('응모형이 아님');
   { const a = grams(title), b = grams(text); if ([...a].filter(x => b.has(x)).length < a.size * .8) return no('원본에 같은 제목이 없음'); }
   if (OVER.test(text)) return no('끝났다고 적혀 있음');
   const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
-  if (LIMIT.test(title) || real.some(l => l.length <= 200 && /대상|자격|참여|응모/.test(l) && LIMIT.test(l))) return no('참여 대상이 정해져 있음');
+  if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && ((/대상|자격|참여|응모/.test(l) && LIMIT.test(l)) || (/대상/.test(l) && /이용\s*(후|하신|한|완료|고객|회원)|(방문|수강|참가)\s*(하신|한|완료|고객|회원)/.test(l))))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const p = prizeOf(title, real); if (!p) return no('경품이 분명하지 않음');
@@ -112,7 +123,7 @@ export async function runAuto(today, { limit = 60, dry = false, read = extractEv
     const q = db.prepare(`SELECT e.*, (SELECT s.name FROM watch_links l JOIN watch_pages w ON w.id = l.page_id JOIN spots s ON s.id = w.spot_id WHERE l.url = e.link LIMIT 1) spot_name FROM events e WHERE e.review = 'pending' AND e.kind = 'event' AND e.source IN ${SOURCES} AND (e.auto_at IS NULL OR (e.auto_note = '접속 실패' AND e.auto_at < ?)) AND (e.deadline IS NULL OR e.deadline >= ?) ORDER BY e.deadline IS NULL, e.deadline LIMIT ?`).all(new Date(Date.now() - 20 * 3600_000).toISOString(), today, limit);
     await Promise.all(Array.from({ length: 5 }, async () => {
       while (q.length) {
-        const e = q.shift(); let j; if (AGGREGATOR.test(new URL(e.link).hostname)) j = { ok: false, why: '주최 측 주소가 아님' }; else try { const r = await read(readable(e.link)); j = !r.ok && !r.http_status && !r.manual ? { ok: false, why: '접속 실패' } : judge(e, r, today); if (r.final_url && j.ok) j.link = /m\.blog\.naver\.com/.test(r.final_url) ? e.link : r.final_url; } catch { j = { ok: false, why: '접속 실패' }; }
+        const e = q.shift(); let j; if ([AGGREGATOR, COLLECTOR].some(x => x.test(new URL(e.link).hostname))) j = { ok: false, why: '주최 측 주소가 아님' }; else try { const r = await read(readable(e.link)); j = !r.ok && !r.http_status && !r.manual ? { ok: false, why: '접속 실패' } : judge(e, r, today); if (r.final_url && j.ok) j.link = /m\.blog\.naver\.com/.test(r.final_url) ? e.link : r.final_url; } catch { j = { ok: false, why: '접속 실패' }; }
         // 확인과 저장은 이어서 한 번에 한다: 같은 원본, 비슷한 제목, 한 곳에서 너무 많이
         if (j.ok) {
           const f = j.f, others = db.prepare(`SELECT id, title, host, link, deadline FROM events WHERE id <> ? AND kind = 'event' AND (review IN ('approved','scheduled') OR (review = 'rejected' AND reject_reason IN ('중복','이벤트 아님','광고·홍보성'))) AND (deadline IS NULL OR deadline >= ?)`).all(e.id, today);

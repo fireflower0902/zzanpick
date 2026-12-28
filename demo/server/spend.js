@@ -136,7 +136,7 @@ export function registerSpend({ route, need, currentUser, requireUser, addPoints
     if (query.tab === 'open') w.push(`p.board = 'ask' AND p.result IS NULL`); else if (['ask', 'log', 'tip', 'share', 'qna', 'free', 'proof'].includes(query.tab)) { w.push('p.board = $b'); a.$b = query.tab; }
     if (query.mine === '1' && u) { w.push('p.user_id = $u'); a.$u = u.id; }
     if (u && query.tab === 'open') a.$me = u.id;
-    const rows = prep(`SELECT p.*, u.nickname FROM posts p JOIN users u ON u.id = p.user_id WHERE ${w.join(' AND ')} ORDER BY ${u && query.tab === 'open' ? 'p.user_id = $me, ' : ''}p.created_at DESC, p.id DESC LIMIT $l OFFSET $o`).all(a);
+    const rows = prep(`SELECT p.*, u.nickname, u.mascot AS who FROM posts p JOIN users u ON u.id = p.user_id WHERE ${w.join(' AND ')} ORDER BY ${u && query.tab === 'open' ? 'p.user_id = $me, ' : ''}p.created_at DESC, p.id DESC LIMIT $l OFFSET $o`).all(a);
     return { items: rows.slice(0, lim).map(p => shape(p, u)), has_more: rows.length > lim };
   });
   route('POST', '/api/sori', ({ req, body }) => {
@@ -153,7 +153,7 @@ export function registerSpend({ route, need, currentUser, requireUser, addPoints
     return { id: Number(r.lastInsertRowid) };
   });
   const ask = id => { const p = db.prepare(`SELECT * FROM posts WHERE id = ? AND board = 'ask' AND hidden = 0`).get(+id); need(p, 404, '글이 없어요'); return p; };
-  route('GET', '/api/sori/:id', ({ req, params }) => { const u = currentUser(req); const p = db.prepare('SELECT p.*, u.nickname FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.hidden = 0').get(+params.id); need(p, 404, '글이 없어요'); return shape(p, u); });
+  route('GET', '/api/sori/:id', ({ req, params }) => { const u = currentUser(req); const p = db.prepare('SELECT p.*, u.nickname, u.mascot AS who FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.hidden = 0').get(+params.id); need(p, 404, '글이 없어요'); return shape(p, u); });
   route('POST', '/api/sori/:id/vote', ({ req, params, body }) => {
     const u = requireUser(req), p = ask(params.id); need(p.user_id !== u.id, 400, '내 글에는 투표할 수 없어요'); need(!p.result, 409, '이미 결정한 글이에요'); need(['no', 'yes'].includes(body.v), 400, '하나를 골라 주세요');
     if (votes(p.id, u.id).my === body.v) db.prepare('DELETE FROM ask_votes WHERE post_id = ? AND user_id = ?').run(p.id, u.id);

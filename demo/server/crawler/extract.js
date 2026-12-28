@@ -12,6 +12,8 @@ const SNS = [
 ];
 const MAX_BYTES = 2_000_000;
 
+/** 불법 도박·유흥·의약품 판매·코인 거래 유도: 사이트 이름·주소·메뉴·글 제목 어디에 있어도 쓰지 않는다 */
+export const FORBID = /꽁\s?머니|첫\s?충(전)?\s*([&·\d]|최대|이벤트|무려)|매\s?충(전)?\s*(\d|이벤트)|릴\s?게임|토토\s*(계좌|솔루션|사이트)|계좌\s*매입|메이저\s*놀이터|안전\s*(공원|놀이터)|(농구|축구|야구|배구)\s*쿼터별|호빠|hobba|룸\s?싸롱|양주\s*\d\s*병|\d+\s*정\s*\+\s*\d+\s*정|비아그라|시알리스|cialstar|비아센스|승부의\s*신|쇼부갓|파일\s*무료\s*쿠폰|노제휴|\bUSDT\b|에어드랍|코인\s*상장|게이트아이오|바이낸스/i;
 export async function extractEvent(rawUrl, now = new Date()) {
   const out = { url: rawUrl, final_url: null, ok: false, notes: [], fields: {}, evidence: {}, candidates: { deadline: [], winners: [] }, conditions: [] };
   let url;
@@ -85,7 +87,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
   const title = clean(meta(html, 'og:title') || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
   if (title) { out.fields.title = title.slice(0, 120); out.evidence.title = meta(html, 'og:title') ? '페이지 og:title' : '페이지 <title>'; }
   const desc = clean(meta(html, 'og:description') || meta(html, 'description') || '');
-  const text = htmlToText(html);
+  const text = joinCells(htmlToText(html));
   out.text_len = text.length;
   if (text.length < 300) out.notes.push({ level: 'warn', text: '본문 글자가 거의 없어요. 자바스크립트로 그리는 페이지이거나 이미지로만 된 공지일 수 있어요. 값이 비면 직접 확인해 주세요.' });
 
@@ -97,6 +99,18 @@ export async function extractEvent(rawUrl, now = new Date()) {
 }
 
 /** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
+/** 표는 칸마다 줄이 끊긴다. '기간' 다음 줄의 날짜, '경품' 다음 줄의 이름, '대상' 다음 줄을 제목 칸에 이어 붙인다 */
+const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)?\\s*(${w})\\s*[\\])】]?\\s*[:：]?$`);
+const C_DATE = CELL('기\\s*간|일\\s*정|마감일?|종료일|당첨자?\\s*발표일?|발표일?|추첨일'), C_TEXT = CELL('경\\s*품|당첨\\s*(경품|상품|선물|혜택)|증정\\s*(상품|선물)|대\\s*상|참여\\s*자격|응모\\s*자격'), DATEY = /^[\d\s.\-~–∼:()년월일시분화수목금토오전후정낮밤부터까지,\/]+$/;
+export function joinCells(text) {
+  const L = text.split('\n').map(s => s.trim()).filter(s => s && !/^[:：]$/.test(s)), out = [];
+  for (let i = 0; i < L.length; i++) {
+    if (L[i].length <= 16 && C_DATE.test(L[i])) { let j = i + 1, t = ''; while (j < L.length && j <= i + 8 && DATEY.test(L[j])) t += ' ' + L[j++]; if (/\d{1,2}\s*[.\-\/월]\s*\d/.test(t)) { out.push(L[i] + t); i = j - 1; continue; } }
+    else if (L[i].length <= 16 && C_TEXT.test(L[i]) && L[i + 1] && L[i + 1].length >= 2 && L[i + 1].length <= 120 && !C_DATE.test(L[i + 1]) && !C_TEXT.test(L[i + 1])) { out.push(`${L[i]} ${L[++i]}`); continue; }
+    out.push(L[i]);
+  }
+  return out.join('\n');
+}
 export function analyzeLines(out, lines, title = '', now = new Date()) {
   const KW_PERIOD = /(응모|참여|이벤트|신청|접수|모집)\s*(기간|마감|일정)|기\s*간|마감|까지/;
   const KW_ANN = /발표|당첨자\s*(안내|공지)|추첨일/;
@@ -111,7 +125,9 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
     }
     // "당첨되신 분은 12/24까지 확인 댓글" 처럼 당첨 이후 절차의 날짜는 응모 마감이 아니다
     const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
-    if (KW_PERIOD.test(line) && !afterWin) {
+    // 적립금·쿠폰의 유효기간, 여행·연구·보관 기간도 응모 마감이 아니다
+    const other = /(유효|사용|이용|적용|여행|투숙|연구|보유|보관|이용권|전시|공연|게시|수령)[^\s]{0,3}\s*(기간|기한|일정)/.test(line) && !/(응모|참여|이벤트|행사|신청|접수|모집|설문|투표)\s*(기간|마감|일정)/.test(line);
+    if (KW_PERIOD.test(line) && !afterWin && !other) {
       const end = dates[dates.length - 1];
       if (!seen.has(end)) { seen.add(end); out.candidates.deadline.push({ value: end, line: short, start: dates.length > 1 ? dates[0] : null }); }
     }
@@ -135,7 +151,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   if (w) { out.fields.winners = w.value; out.evidence.winners = w.line; }
 
   // 경품
-  const prizeLine = lines.find(l => /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
+  const prizeLine = lines.find(l => !/(구매|관리|신청|내역|안내)$/.test(l) && /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
   const benefit = prizePhrase(title) || (prizeLine && prizePhrase(prizeLine));
   if (benefit) { out.fields.benefit = benefit; out.evidence.benefit = prizePhrase(title) ? '제목' : snippet(prizeLine); }
 
@@ -176,7 +192,7 @@ function prizePhrase(line) {
 
 /** 한 줄에서 날짜를 모두 찾아 YYYY-MM-DD 로. "2026.12.21 ~ 12.31", "12월 31일", "~12/31(수)" */
 export function findDates(line, now = new Date()) {
-  const found = [];
+  const found = [], dated = [];
   const re = /(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?/g;
   let lastYear = null;
   for (const m of line.matchAll(re)) {
@@ -189,16 +205,29 @@ export function findDates(line, now = new Date()) {
     let y = m[1] ? +m[1] : lastYear ?? now.getFullYear();
     if (!m[1] && lastYear == null) {
       const cand = new Date(y, mo - 1, d);
-      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate())) y += 1;
+      // 두 달 넘게 지난 날짜는, 내년으로 넘겨도 100일 안일 때만 내년 것으로 본다 (12월에 본 '7월 4일'은 내년이 아니라 지난여름이다)
+      if (cand < new Date(now.getFullYear(), now.getMonth() - 2, now.getDate()) && new Date(y + 1, mo - 1, d) - now < 100 * 86400_000) y += 1;
+      // 요일이 적혀 있으면 그 요일이 맞는 해로 본다 (작년에 올린 '12/31(수)')
+      const w = line.slice(m.index + m[0].length).match(/^\s*\.?\s*[(\[]\s*([일월화수목금토])(?:요일)?\s*[)\]]/)?.[1], fits = v => '일월화수목금토'[new Date(v, mo - 1, d).getDay()] === w;
+      if (w && !fits(y)) y = [1, 2, 3, 4, 5].map(n => y - n).find(fits) ?? y; // 요일이 어긋나면 지난 회차의 글이다
     }
     if (m[1]) lastYear = y;
-    found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    found.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`); dated.push(!!m[1]);
   }
   // 범위 안에서 해를 넘기는 경우 ("2026.12.21 ~ 1.10") 보정
   for (let i = 1; i < found.length; i++) {
-    if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4)) found[i] = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
+    // 해가 적힌 날짜는 그대로 두고, 넘겨도 앞 날짜와 200일 안일 때만 넘긴다 ('공연 11월 22일 · 신청 마감 11월 19일'은 순서가 바뀐 것이지 내년이 아니다)
+    const next = String(+found[i].slice(0, 4) + 1) + found[i].slice(4);
+    if (found[i] < found[i - 1] && found[i].slice(0, 4) === found[i - 1].slice(0, 4) && !dated[i] && Date.parse(next) - Date.parse(found[i - 1]) < 200 * 86400_000) found[i] = next;
   }
   return found;
+}
+
+/** 목록에서 온 제목에 '4일 남음 … 22명 응모' 같은 글자가 붙어 있으면, 원본에 한 줄로 적힌 제목만 남긴다 */
+export function coreTitle(raw, text) {
+  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(String(raw || '')); let best = '';
+  for (const l of String(text || '').split('\n')) { const s = flat(l); if (s.length >= 10 && s.length <= 70 && s.length > best.length && t.length >= s.length + 6 && t.includes(s) && /이벤트|퀴즈|경품|추첨|응모|증정|설문|만족도|챌린지|인증샷/.test(s)) best = s; }
+  return best || t;
 }
 
 // ── 도우미 ──

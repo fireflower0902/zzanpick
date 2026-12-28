@@ -2,6 +2,7 @@
 import { $view, state, api, esc, won, toast, act, skeleton, empty, needLogin, setQuery, openSheet, closeSheet } from './core.js';
 import { boxCalendar, left } from './life.js';
 import { meta, eventRow, bindRows, wonSheet, eventTabs } from './events.js';
+import { ig } from './ui-icons.js';
 const G = [['todo', '응모할 것'], ['waiting', '기다리는 중'], ['check', '결과 확인'], ['won', '당첨'], ['done', '끝난 것']];
 const EMPTY = { todo: ['응모할 이벤트를 담아 보세요', '이벤트 옆 책갈피를 누르면 여기에 마감 순으로 모여요.'], waiting: ['발표를 기다리는 이벤트가 없어요', '응모하고 나서 “응모했어요”를 누르면 발표일 순으로 모여요.'],
   check: ['확인할 결과가 없어요', '발표일이 되면 자동으로 이리로 옮겨 드려요. 발표일을 모르면 마감 2주 뒤에 옮겨요.'], won: ['아직 당첨 기록이 없어요', '당첨되면 받은 것을 적어 두세요. 내 장부에 더해져요.'], done: ['끝난 이벤트가 없어요', '떨어졌거나 응모를 놓친 이벤트가 여기에 모여요.'] };
@@ -22,7 +23,7 @@ export async function viewBox(q) {
   const a = d.announce;
   const draw = () => {
     $view.innerHTML = `${eventTabs('box', g.check.length)}
-      <nav class="chips" aria-label="응모함 분류">${G.map(([k, l]) => `<a class="chip ${k === tab ? 'on' : ''}" href="${setQuery('#/box', { g: k })}" ${k === tab ? 'aria-current="page"' : ''}>${l} <span class="num">${g[k].length}</span></a>`).join('')}</nav>
+      <nav class="chips" aria-label="응모함 분류">${G.map(([k, l]) => `<a class="chip ${k === tab ? 'on' : ''}" href="${setQuery('#/box', { g: k })}" ${k === tab ? 'aria-current="page"' : ''}>${ig(k)}${l} <span class="num">${g[k].length}</span></a>`).join('')}</nav>
       <p class="count"><b class="num">${items.length}</b>개<span style="margin-left:auto"><a class="link-btn" href="#/box?v=cal">달력으로 보기</a>${items.length ? `<button class="link-btn" id="pk">${picking ? '그만두기' : '여러 개 고르기'}</button>` : ''}</span></p>
       ${tab === 'waiting' && items.length ? `<p class="strip">발표 <b>내일 ${a.tomorrow}</b><b>일주일 안 ${a.week}</b><b>발표일 모름 ${a.unknown}</b></p>` : ''}
       ${tab === 'check' && items.length ? '<p class="notice first">당첨 연락은 DM이나 문자로 오기도 하고, 몇 시간 안에 답해야 하는 곳도 있어요. 발표 글과 함께 메시지함도 확인하세요. 명단이 길면 브라우저의 “페이지에서 찾기”에 전화번호 뒷자리를 넣어 보세요.</p>' : ''}

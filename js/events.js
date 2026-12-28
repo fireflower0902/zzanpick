@@ -3,6 +3,7 @@ import { $view, state, api, esc, safeUrl, won, md, dday, ago, toast, openSheet, 
 import { prizeIcon } from './icons.js';
 import { mascot } from './char.js';
 import { calSheet } from './cal.js';
+import { ig, prizeTile, taskIcon } from './ui-icons.js';
 
 let META; export const meta = async () => META ||= await api('/events/meta');
 const labelOf = (list, k) => list.find(x => x.key === k)?.label || k;
@@ -17,10 +18,10 @@ export function eventRow(e, today, { pick = false, picked = false, when = 'deadl
   return `<article class="ev ${e.stage && !['todo'].includes(e.stage) ? 'did' : ''}" data-ev="${e.id}">
     ${pick ? `<label class="check"><input type="checkbox" data-pick="${e.id}" ${picked ? 'checked' : ''} aria-label="${esc(e.title)} 고르기"><span></span></label>` : ''}
     <a class="ev-a" href="#/event/${e.id}">
-      ${prizeIcon(e.prizes?.[0])}<span class="ev-b"><span class="ev-top"><b class="dd ${dd.cls}">${dd.label}</b><span>${labelOf(P, e.platform)}${e.host ? ` · ${esc(e.host)}` : ''}</span>${e.review === 'pending' ? '<em>확인 중</em>' : ''}${e.stage && e.stage !== 'todo' ? `<em class="st-${e.stage}">${e.stage === 'waiting' ? '응모했어요' : STAGE[e.stage]}</em>` : ''}</span>
+      ${prizeTile(e.prizes?.[0])}<span class="ev-b"><span class="ev-top"><b class="dd ${dd.cls}">${dd.label}</b><span>${labelOf(P, e.platform)}${e.host ? ` · ${esc(e.host)}` : ''}</span>${e.review === 'pending' ? '<em>확인 중</em>' : ''}${e.stage && e.stage !== 'todo' ? `<em class="st-${e.stage}">${e.stage === 'waiting' ? '응모했어요' : STAGE[e.stage]}</em>` : ''}</span>
       <span class="ev-p">${esc(e.benefit || e.title)}${people ? ` <i>${e.method === '선착순' ? '선착순 ' : ''}${people}</i>` : ''}</span>
       ${e.benefit ? `<span class="ev-t">${esc(e.title)}</span>` : ''}
-      <span class="ev-m">${e.sec != null ? `<span class="tm">${e.time_measured ? '' : '약 '}${secText(e.sec)}</span>` : ''}${e.actions.map(a => `<span class="${a === '구매 조건' ? 'buy' : ''}">${a}</span>`).join('')}${when === 'deadline' && e.announce_date ? `<span class="q">발표 ${md(e.announce_date)}</span>` : ''}</span>
+      <span class="ev-m">${e.sec != null ? `<span class="tm">${ig('fast', 16)}${e.time_measured ? '' : '약 '}${secText(e.sec)}</span>` : ''}${e.actions.map(a => `<span class="${a === '구매 조건' ? 'buy' : ''}">${taskIcon(a, 16)}${a}</span>`).join('')}${when === 'deadline' && e.announce_date ? `<span class="q">${ig('won', 16)}발표 ${md(e.announce_date)}</span>` : ''}</span>
       ${e.my_memo ? `<span class="ev-memo">${esc(e.my_memo)}</span>` : ''}</span>
     </a>
     ${pick ? '' : `<button class="bm ${e.my_status ? 'on' : ''}" data-bm="${e.id}" aria-label="${e.my_status ? '상태 바꾸기' : '응모함에 담기'}">${BM}</button>`}
@@ -86,7 +87,7 @@ export function wonSheet(e, done) {
 const KEYS = ['q', 'platform', 'not_platform', 'action', 'not_action', 'prize', 'time', 'method', 'winners', 'nobuy', 'nosns', 'due', 'announce', 'fresh'];
 const DUE = { today: '오늘 마감', soon: '3일 안에 마감', week: '일주일 안에 마감' };
 // 한 번에 켜는 조건. "SNS 없이", "금방 되는 것"을 앞에 둔다
-const QUICK = [['오늘 마감', 'due', 'today'], ['1분 안에', 'time', '30,60'], ['SNS 없이', 'nosns', '1'], ['구매 없이', 'nobuy', '1'], ['100명 이상', 'winners', '100'], ['오늘 올라온 것', 'fresh', '1']];
+const QUICK = [['오늘 마감', 'due', 'today', 'due'], ['1분 안에', 'time', '30,60', 'fast'], ['SNS 없이', 'nosns', '1', 'nosns'], ['구매 없이', 'nobuy', '1', 'nobuy'], ['100명 이상', 'winners', '100', 'people'], ['오늘 올라온 것', 'fresh', '1', 'fresh']];
 const listOf = v => (v || '').split(',').filter(Boolean);
 function activeChips(f, M) {
   const out = [];
@@ -117,7 +118,7 @@ export async function viewEvents(q) {
     <form class="find" id="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <input name="q" value="${esc(f.q)}" placeholder="브랜드·경품·주최 검색" aria-label="브랜드, 경품, 주최 이름으로 검색" enterkeyhint="search" autocomplete="off">${f.q ? '<button type="button" class="qx" id="qx" aria-label="검색어 지우기">×</button>' : ''}<button class="btn sm">찾기</button></form>
     <div class="kinds" role="group" aria-label="받는 것으로 고르기">${M.prizes.map(p => `<button data-kind="${p.key}" aria-pressed="${kinds.includes(p.key)}">${prizeIcon(p.key, 40)}${esc(p.label)}</button>`).join('')}</div>
-    <div class="chips" id="qk" role="group" aria-label="자주 쓰는 조건">${QUICK.map(([l], i) => `<button class="chip ${on[i] ? 'on' : ''}" data-qk="${i}" aria-pressed="${on[i]}">${l}</button>`).join('')}</div>
+    <div class="chips" id="qk" role="group" aria-label="자주 쓰는 조건">${QUICK.map(([l, , , pic], i) => `<button class="chip ${on[i] ? 'on' : ''}" data-qk="${i}" aria-pressed="${on[i]}">${ig(pic)}${l}</button>`).join('')}</div>
     <div class="bar-f"><button class="fbtn ${n ? 'on' : ''}" id="openF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>필터${n ? ` ${n}` : ''}</button>
       <label class="sel"><span class="vh">정렬</span><select id="sort">${M.sorts.map(s => `<option value="${s.key}" ${s.key === sort ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
       <label class="tg"><input type="checkbox" id="hide" ${hide ? 'checked' : ''}><span></span>응모한 것 숨기기</label></div>
@@ -246,8 +247,8 @@ export async function viewEvent(id) {
     ${prizeIcon(e.prizes?.[0], 60)}<span class="ev-top"><b class="dd ${dd.cls}">${e.removed ? '내려간 이벤트' : dd.label}</b><span>${labelOf(M.platforms, e.platform)}${e.host ? ` · ${esc(e.host)}` : ''}</span></span>
       ${e.benefit ? `<p class="win">${esc(e.benefit)}</p>` : ''}<h1>${esc(e.title)}</h1>${e.summary ? `<p>${esc(e.summary)}</p>` : ''}
       ${e.review === 'pending' ? '<p class="box-n">제보해 주신 이벤트예요. 원본을 확인하는 동안에는 나에게만 보여요.</p>' : ''}</div>
-    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <section class="sec"><h2>해야 하는 일</h2>${e.actions.length ? `<ol class="todo">${e.actions.map(a => `<li class="${a === '구매 조건' ? 'buy' : ''}">${a}</li>`).join('')}</ol>` : '<p class="dim">참여 방법은 원본에서 확인하세요.</p>'}
+    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${ig({ '받는 것': 'hands', '뽑는 인원': 'people', '마감': 'due', '발표': 'won', '걸리는 시간': 'fast' }[k] || 'word', 20)}${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <section class="sec"><h2>해야 하는 일</h2>${e.actions.length ? `<ol class="todo">${e.actions.map(a => `<li class="${a === '구매 조건' ? 'buy' : ''}">${taskIcon(a, 24)}${a}</li>`).join('')}</ol>` : '<p class="dim">참여 방법은 원본에서 확인하세요.</p>'}
       ${e.actions_guessed && e.actions.length ? '<p class="dim">제목을 보고 짐작한 내용이에요. 원본과 다를 수 있어요.</p>' : ''}
       ${phrases.length && e.actions.some(a => ['댓글', '친구 태그', '공유'].includes(a)) ? `<div class="phr"><span>자주 쓰는 문구</span>${phrases.map((p, i) => `<button class="chip" data-ph="${i}">${esc(p.slice(0, 22))}</button>`).join('')}</div>` : ''}</section>
     ${state.me && e.review === 'approved' ? `<section class="sec"><h2>내 기록</h2><div>

@@ -22,13 +22,16 @@ export async function turn(hostname, maxWait = 45_000) {
 /** 도메인 전체를 쉰다. 접속 거절(401)은 30일, 천천히 오라는 응답(429)은 하루, 응답 없음은 세 번 이어지면 여섯 시간 */
 export function strike(hostname, status = 0) {
   const k = root(hostname), s = strikes.get(k) || { n: 0, until: 0 }; s.n++;
+  if ([401, 429].includes(status)) s.deny = Date.now() + (status === 401 ? 30 * DAY : DAY);
   const rest = status === 401 ? 30 * DAY : status === 429 ? DAY : s.n >= 3 ? DAY / 4 : 0;
   if (rest) { s.until = Math.max(s.until, Date.now() + rest); s.n = 0; console.log(`[쉬기] ${k} ${status || '응답 없음'} → ${Math.round(rest / 3600_000)}시간`); }
   strikes.set(k, s);
 }
-export const refused = hostname => (strikes.get(root(hostname))?.until || 0) > Date.now();
+export const refused = hostname => (strikes.get(root(hostname))?.until || 0) > Date.now(); // 지금은 쉬는 곳 (거절했거나 응답이 없거나)
+export const denied = hostname => (strikes.get(root(hostname))?.deny || 0) > Date.now(); // 그 가운데 접속을 거절한 곳. 응답이 없는 것은 거절이 아니다
 
 export const unverified = new Set(); // robots.txt를 확인하지 못한 곳 (막은 것과 구분)
+export const wrongDoor = new Set(); // 그 가운데 인증서나 연결이 맞지 않아 이 주소로는 열리지 않는 곳 (www.나 http로는 열릴 수 있다)
 const robotsCache = new Map(); // origin -> { rules, at }
 
 /** robots.txt의 User-agent: * 그룹(또는 우리 봇 그룹)만 해석하는 최소 구현. */
@@ -57,6 +60,10 @@ function parseRobots(txt) {
   return mine ? mine.rules : star.flatMap(g => g.rules);
 }
 
+/** 규칙은 열어 두고 설명 줄에 자동 수집을 거절한다고 적은 곳이 있다. 그 뜻을 따라 읽지 않는다 */
+const OPT_OUT = /^\s*#.*(do not (scrape|crawl or|harvest)|(scraping|automated (access|collection))[^.\n]{0,30} (is|are) (strictly )?(prohibited|forbidden|not (allowed|permitted))|(자동\s*수집|무단\s*(수집|크롤링|복제)|스크래핑)[^\n]{0,40}(하지\s*마|금지|불허|금합니다))/im;
+export const rulesOf = txt => (OPT_OUT.test(txt) ? [{ allow: false, path: '/' }] : parseRobots(txt));
+
 function isAllowed(rules, pathWithQuery) {
   // 가장 긴 매칭 규칙이 이긴다 (Google 해석 방식). 빈 Disallow는 전체 허용.
   let best = null;
@@ -70,19 +77,19 @@ function isAllowed(rules, pathWithQuery) {
   return best ? best.allow : true;
 }
 
-export async function robotsAllows(url) {
+export async function robotsAllows(url, maxWait) {
   const u = new URL(url);
   let entry = robotsCache.get(u.origin);
   if (!entry || Date.now() - entry.at > 6 * 3600_000) {
     try {
-      await turn(u.hostname);
+      await turn(u.hostname, maxWait);
       const res = await fetch(u.origin + '/robots.txt', { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });
       if ([401, 429].includes(res.status)) strike(u.hostname, res.status); else if (res.ok) strikes.delete(root(u.hostname));
       if (res.status === 429 || res.status >= 500) throw new Error(`robots.txt HTTP ${res.status}`); // 잠깐 못 읽은 것이지 금지가 아니다. 이번에는 읽지 않고 다음에 다시 확인한다
-      entry = { rules: res.ok ? parseRobots(await res.text()) : [401, 403].includes(res.status) ? [{ allow: false, path: '/' }] : [], at: Date.now() }; // 규칙 파일부터 막는 곳은 자동 접근을 거절한 것으로 본다
+      entry = { rules: res.ok ? rulesOf(await res.text()) : [401, 403].includes(res.status) ? [{ allow: false, path: '/' }] : [], at: Date.now() }; // 규칙 파일부터 막는 곳은 자동 접근을 거절한 것으로 본다
     } catch (e) {
       if (e instanceof Later) throw e;
-      if (/Timeout/.test(e.name)) strike(u.hostname); if (unverified.size > 5000) unverified.clear(); unverified.add(u.origin);
+      if (/Timeout/.test(e.name)) strike(u.hostname); if (unverified.size > 5000) unverified.clear(); unverified.add(u.origin); if (e.cause && !/Timeout/.test(e.name)) { if (wrongDoor.size > 5000) wrongDoor.clear(); wrongDoor.add(u.origin); }
       return false; // 규칙을 확인하지 못했으면 이번에는 읽지 않는다
     }
     robotsCache.set(u.origin, entry); unverified.delete(u.origin);

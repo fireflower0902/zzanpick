@@ -2,6 +2,7 @@
 import { $view, api, esc, ago, toast, openSheet, closeSheet, onSubmit, act, requireLogin, reportSheet, skeleton, loadMe } from './core.js';
 import { BOARD, dealRow } from './rows.js';
 import { askCard, bindSori } from './spend.js';
+import { ig, DEALCAT } from './ui-icons.js';
 
 // ── 화면: 핫딜·적립 ─────────────────────────────
 export async function viewDeals(q) {
@@ -24,8 +25,8 @@ export async function viewDeals(q) {
   $view.querySelector('[data-days]')?.addEventListener('click', () => nav({ days: params.get('days') ? '' : '1' }));
   const d = await api('/deals?' + params);
   if (kind === 'deal') {
-    $view.querySelector('#cats').innerHTML = `<button class="chip ${!params.get('category') ? 'on' : ''}" data-cat="">전체</button>` +
-      d.categories.map(c => `<button class="chip ${params.get('category') === c.category ? 'on' : ''}" data-cat="${esc(c.category)}">${esc(c.category)} <span class="num">${c.c}</span></button>`).join('');
+    $view.querySelector('#cats').innerHTML = `<button class="chip ${!params.get('category') ? 'on' : ''}" data-cat="">${ig('deal')}전체</button>` +
+      d.categories.map(c => `<button class="chip ${params.get('category') === c.category ? 'on' : ''}" data-cat="${esc(c.category)}">${ig(DEALCAT[c.category] || 'bag')}${esc(c.category)} <span class="num">${c.c}</span></button>`).join('');
     $view.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => nav({ category: b.dataset.cat }));
   }
   const list = $view.querySelector('#list');

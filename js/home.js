@@ -1,5 +1,5 @@
 // 홈 · 내 장부 · 알림함 · 전체 · 설정
-import { $view, state, api, esc, won, ago, md, toast, act, skeleton, empty, needLogin, loadMe, loginSheet, logoutSheet, codeSheet, store, applyDisplay, todayKST, setQuery, onSubmit, paintTop, requireLogin, diffDays, openSheet, closeSheet } from './core.js';
+import { $view, state, api, esc, won, ago, md, toast, act, skeleton, empty, needLogin, loadMe, loginSheet, whoSheet, logoutSheet, codeSheet, store, applyDisplay, todayKST, setQuery, onSubmit, paintTop, requireLogin, diffDays, openSheet, closeSheet } from './core.js';
 import { meta, eventRow, bindRows, reportEventSheet } from './events.js';
 import { appRow, routineRow, bindRoutine, rewardRow, bindRewards } from './apps.js';
 import { mascot, mascotFace } from './char.js';
@@ -7,6 +7,7 @@ import { tag, sidoShort, tabIcon } from './icons.js';
 import { foodIcon } from './food.js';
 import { spendSheet, closeZero, askCard, bindSori, askSheet } from './spend.js';
 import { whyLine } from './zone.js';
+import { ic, ig } from './ui-icons.js';
 
 const mon = m => `${+m.slice(5)}월`;
 const D7 = t => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(t) - (6 - i) * 864e5).toISOString().slice(0, 10));
@@ -28,16 +29,17 @@ export async function viewHome() {
   const [b, s, pm, h, r, c, ask, z, ag] = await Promise.all([api('/events/board'), api('/spend'), +t.slice(8) < 7 && me ? api('/spend?month=' + new Date(Date.parse(t) - 7 * 864e5).toISOString().slice(0, 7)) : null, api('/home'), api('/routine'), me ? api('/challenges') : null, api('/sori?tab=open&limit=1'),
     api(setQuery('/zone/list', area ? { cheap: 1, sido: area.sido, sigungu: area.sigungu, limit: 3 } : { cheap: 1, limit: 3 })), api('/agenda?days=7'), meta()]);
   if (!['', '#/', '#'].includes(location.hash)) return;
+  const tdi = u => u === '#checkin' ? 'coin' : u === '#code' ? 'key' : /check/.test(u) ? 'check' : /due=/.test(u) ? 'due' : /apps/.test(u) ? 'routine' : /challenge/.test(u) ? 'goal' : /fixed/.test(u) ? 'fixed' : /box|event/.test(u) ? 'won' : 'pin'; // 오늘 할 것의 그림
   const left = r.apps.filter(a => !a.done), run = c?.items.filter(x => x.my?.state === 'run') || [], q = ask.items[0];
   const evs = [...(b.pinned || []), ...b.closing_soon.slice(0, 2), ...b.quick].filter((e, i, l) => l.findIndex(x => x.id === e.id) === i).slice(0, 4);
   const td = [b.check && me && ['#/box?g=check', '발표 난 응모 확인하기', `${b.check}건`, 'hot'], b.closing && ['#/events?due=today', '오늘 마감하는 응모', `${b.closing}개`, 'hot'], r.apps.length && ['#/apps', left.length ? '앱테크 루틴 챙기기' : '앱테크 루틴 다 챙김', `${r.apps.length - left.length}/${r.apps.length}`], ...run.slice(0, 2).map(x => ['#/spend/challenge', x.name, x.kind === 'budget' ? `${x.my.left}일 남음` : `${x.my.n}/${x.goal}일`]),
     ...ag.items.filter(x => diffDays(x.day, ag.today) <= Math.max(1, ...x.before)).slice(0, 3).map(x => { const n = diffDays(x.day, ag.today); return [x.link, `${x.title}${x.kind === 'use' ? ' 쓰기' : x.kind === 'claim' ? ' 받기' : x.kind === 'fixed' ? ` ${won(x.amount)}` : ''}`, n === 0 ? '오늘' : n === 1 ? '내일' : `${n}일 뒤`, n <= 1 ? 'hot' : '']; }),
     me && !me.has_code && me.points >= 10 && ['#code', '기록 되찾기 코드 받아 두기', '1분'], me && !me.checked_today && ['#checkin', '오늘 출석하기', '+5P']].filter(Boolean);
   $view.innerHTML = `${h.announce && store.get('ann_off') !== h.announce.id ? `<div class="ann" role="note"><b>공지</b>${h.announce.link ? `<a href="${h.announce.link.startsWith('#/') ? esc(h.announce.link) : safeUrl(h.announce.link)}" ${h.announce.link.startsWith('#/') ? '' : 'target="_blank" rel="noopener"'}>${esc(h.announce.text)}</a>` : `<span>${esc(h.announce.text)}</span>`}<button id="annx" aria-label="공지 닫기">×</button></div>` : ''}${headOf(s, pm?.days)}
-    ${td.length ? `<section class="sec" style="border:0;margin-top:0"><h2 style="margin-bottom:2px">오늘 할 것</h2><div class="card td">${td.map(([u, l, n, k]) => `<a href="${u}" ${u === '#checkin' ? 'id="checkin"' : u === '#code' ? 'id="code"' : ''}><b>${esc(l)}</b><i class="num ${k || ''}">${n}</i></a>`).join('')}</div></section>` : ''}
+    ${td.length ? `<section class="sec" style="border:0;margin-top:0"><h2 style="margin-bottom:2px">오늘 할 것</h2><div class="card td">${td.map(([u, l, n, k]) => `<a href="${u}" ${u === '#checkin' ? 'id="checkin"' : u === '#code' ? 'id="code"' : ''}>${ic(tdi(u), 38)}<b>${esc(l)}</b><i class="num ${k || ''}">${n}</i></a>`).join('')}</div></section>` : ''}
     <section class="sec c-ev" ${td.length ? '' : 'style="border:0;margin-top:0"'}><div class="sec-h"><h2>${tabIcon('events')}지금 응모할 만한 것</h2><a href="#/events">${b.open ? `${b.open}개 모두 보기` : '응모 찾기'}</a></div>
       ${evs.length ? `<div class="card" id="evs">${evs.map(e => eventRow(e, b.today)).join('')}</div>` : '<p class="dim">지금은 새로 응모할 것이 없어요. 원본을 확인한 이벤트만 올려요.</p><button class="btn ghost sm" id="rep">아는 이벤트 제보하기</button>'}</section>
-    <section class="sec c-ap"><div class="sec-h"><h2>${tabIcon('apps')}${r.apps.length ? '오늘 챙길 앱테크' : '앱테크, 여기서 시작해요'}</h2><a href="${r.apps.length ? '#/apps' : '#/apps?tab=rank'}">${r.apps.length ? '내 루틴' : '전체 순위'}</a></div>
+    <section class="sec c-ap"><div class="sec-h"><h2>${tabIcon('apps')}${r.apps.length ? '오늘 챙길 앱테크' : '앱테크, 여기서 시작해요'}</h2><a href="${r.apps.length ? '#/apps' : '#/apps?tab=rank'}">${r.apps.length ? '내 루틴' : '앱 모음'}</a></div>
       <div class="card" id="rt">${r.apps.length ? (left.length ? left.slice(0, 4).map(a => routineRow(a)).join('') : '') : h.topApps.map(a => appRow(a)).join('')}</div>${r.apps.length && !left.length ? '<p class="dim">오늘 치는 다 챙겼어요. 내일 또 만나요.</p>' : ''}
       ${h.rewards.length ? `<div class="sec-h" style="margin-top:16px"><h3 style="font-size:1rem">오늘 퀴즈 정답·적립</h3><a href="#/apps?tab=quiz">더 보기</a></div><div class="card" id="rw">${h.rewards.slice(0, 3).map(x => rewardRow(x, { today: t, hour: new Date(Date.now() + 9 * 36e5).getUTCHours() })).join('')}</div>` : ''}</section>
     <section class="sec c-sp" id="sr"><div class="sec-h"><h2>${tabIcon('spend')}이거 사도 돼요?</h2><a href="#/spend/sori">짠소리 더 보기</a></div>${q ? `<div class="card">${askCard(q)}</div>` : '<p class="dim">살까 말까 고민되는 물건을 올리면 다른 사람들이 참으라고, 또는 사도 된다고 답해 줘요.</p><button class="btn ghost sm" id="ak">물어보기</button>'}</section>
@@ -64,7 +66,7 @@ export async function viewLedger(q) {
   const taste = TASTE.find(x => l.spend.zero + l.spend.low >= x[0]);
   $view.insertAdjacentHTML('beforeend', `<nav class="chips" aria-label="달 고르기">${l.months.map(m => `<a class="chip ${m === l.month ? 'on' : ''}" href="#/ledger?month=${m}">${m.slice(2, 4)}년 ${mon(m)}</a>`).join('')}</nav>
     <div class="rt-h c-sp sc">${mascot(taste[2], 118)}<p>${mon(l.month)}에 벌고 아낀 돈</p><b class="big num">${won(l.total + l.saved.total)}</b><p>이달의 간: <b>${taste[1]}</b><br><small>0원 ${l.spend.zero}일, 목표 안에 쓴 ${l.spend.low}일</small></p></div>
-    <div class="two-n"><div><span>번 돈</span><b class="num">${won(l.total)}</b><small>당첨 ${won(l.event)}<br>앱테크 ${won(l.app)}</small></div><div><span>아낀 돈</span><b class="num">${won(l.saved.total)}</b><small>참은 것 ${won(l.saved.held)}<br>짠내존 ${won(l.saved.zone)}</small></div></div>
+    <div class="two-n"><div><span>${ig('coin', 24)}번 돈</span><b class="num">${won(l.total)}</b><small>당첨 ${won(l.event)}<br>앱테크 ${won(l.app)}</small></div><div><span>${ig('wallet', 24)}아낀 돈</span><b class="num">${won(l.saved.total)}</b><small>참은 것 ${won(l.saved.held)}<br>짠내존 ${won(l.saved.zone)}</small></div></div>
     <button class="btn wide" id="card">성적표 그림으로 저장</button>
     ${l.rows.length ? `<h2 class="gh">번 돈</h2><div class="card">${l.rows.map(lrow).join('')}</div>` : ''}${l.save_rows.length ? `<h2 class="gh">아낀 돈</h2><div class="card">${l.save_rows.map(srow).join('')}</div>` : ''}
     ${l.unpriced ? `<p class="box-n">금액을 안 적은 당첨이 ${l.unpriced}개 있어요. <a class="lk" href="#/box?g=won">적으러 가기</a></p>` : ''}
@@ -79,13 +81,14 @@ function cardSheet(l, taste) {
     el.querySelector('#dl').onclick = act(async () => save(await blob())); el.querySelector('#sh').onclick = act(async () => { const b = await blob(), f = new File([b], name, { type: 'image/png' }); if (!navigator.canShare?.({ files: [f] })) return save(b); try { await navigator.share({ files: [f] }); closeSheet(); } catch { /* 공유 창을 닫음 */ } }); });
 }
 
+const NI = { deadline: 'due', announce: 'won', keyword: 'word', care: 'pin', reward: 'coin', system: 'bell', report: 'report' };
 export async function viewNotices(q) {
   $view.innerHTML = '<h1 class="page">알림</h1>';
   if (!state.token) return needLogin('마감·발표 날짜와 기다리던 이벤트를 알려 드려요.');
   const d = await api('/notices'); const t = q.get('t') || ''; const items = d.items.filter(n => !t || n.type === t);
   $view.innerHTML = `<div class="h-row"><h1 class="page">알림</h1><span>${d.unread ? '<button class="link-btn" id="ra">모두 읽음</button>' : ''}<a class="link-btn" href="#/settings/notice">설정</a></span></div>
-    <nav class="chips" aria-label="알림 종류"><a class="chip ${t ? '' : 'on'}" href="#/notices">전체</a>${Object.entries(d.types).map(([k, l]) => `<a class="chip ${t === k ? 'on' : ''}" href="#/notices?t=${k}">${l}</a>`).join('')}</nav>
-    ${items.length ? `<div class="card">${items.map(n => `<a class="nt ${n.read_at ? '' : 'new'}" href="${esc(n.link || '#/notices')}" data-n="${n.id}"><b>${esc(n.title)}</b><span>${esc(n.body)}</span><small>${ago(n.created_at)}</small></a>`).join('')}</div>`
+    <nav class="chips" aria-label="알림 종류"><a class="chip ${t ? '' : 'on'}" href="#/notices">전체</a>${Object.entries(d.types).map(([k, l]) => `<a class="chip ${t === k ? 'on' : ''}" href="#/notices?t=${k}">${ig(NI[k] || 'bell')}${l}</a>`).join('')}</nav>
+    ${items.length ? `<div class="card">${items.map(n => `<a class="nt ${n.read_at ? '' : 'new'}" href="${esc(n.link || '#/notices')}" data-n="${n.id}">${ic(NI[n.type] || 'bell', 38)}<b>${esc(n.title)}</b><span>${esc(n.body)}</span><small>${ago(n.created_at)}</small></a>`).join('')}</div>`
       : empty('알림이 없어요', '이벤트 화면에서 마감·발표 알림을 켜거나, 기다리는 단어를 등록해 보세요.', '<a class="btn" href="#/settings/keyword">단어 등록하기</a>')}
     <p class="notice">지금은 앱을 열었을 때 이 화면에서만 볼 수 있어요. 휴대폰이 알려 주길 바라면 <a class="lk" href="#/box?v=cal">응모 달력</a>에서 휴대폰 달력에 넣어 두세요.</p>`;
   state.unread = d.unread; paintTop();
@@ -95,23 +98,23 @@ export async function viewNotices(q) {
 
 export async function viewAll() {
   await loadMe(); const me = state.me;
-  const row = (h, l, x = '') => `<a class="mn" href="${h}"><span>${l}</span>${x ? `<small>${x}</small>` : ''}</a>`; const E = me?.entries || {};
+  const row = (i, h, l, x = '') => `<a class="mn" href="${h}">${ic(i, 38)}<span>${l}</span>${x ? `<small>${x}</small>` : ''}</a>`; const E = me?.entries || {};
   $view.innerHTML = `<div class="rt-h c-sp">${mascot('go', 112)}${me ? `<b class="big">${esc(me.nickname)}</b><p>${me.points.toLocaleString()}P · ${me.streak}일 이어서 출석<br>응모 ${(E.entered || 0) + (E.won || 0) + (E.lost || 0)}번 중 ${E.won || 0}번 당첨</p>` : '<b class="big">짠내나게<br>잘 살아 봐요</b><p><button class="btn sm" id="lg">닉네임으로 시작하기</button></p>'}</div>
     ${me && !me.has_code ? '<button class="box-n rcv" id="cd"><b>되찾기 코드를 받아 두세요</b><span>휴대폰을 바꾸거나 로그아웃해도 기록을 되찾을 수 있어요.</span></button>' : ''}
-    <h2 class="gh">내 기록</h2><div class="mg">${row('#/ledger', '짠 성적표·장부')}${row('#/care', '챙길 것')}${row('#/box', '응모함')}${row('#/box?v=cal', '응모 달력')}${row('#/spend', '무지출 달력')}${row('#/spend/fixed', '고정비')}${row('#/apps', '앱테크 루틴')}${row('#/zone?saved=1', '찜한 식당')}</div>
-    <h2 class="gh">알림</h2><div class="mg">${row('#/notices', '알림함', state.unread ? `${state.unread}` : '')}${row('#/settings/notice', '알림 설정')}${row('#/settings/keyword', '기다리는 단어', me?.keywords.length ? `${me.keywords.length}` : '')}</div>
-    <h2 class="gh">응모 편하게</h2><div class="mg">${row('#/settings/filters', '내 필터')}${row('#/settings/phrases', '자주 쓰는 문구')}${row('#/settings/blocked', '숨길 단어')}<button class="mn" id="rp"><span>이벤트 제보</span></button></div>
-    <h2 class="gh">더 보기</h2><div class="mg">${row('#/deals', '핫딜')}${row('#/settings/display', '글자 크기')}${row('#/about', '운영 기준')}${me ? '<button class="mn" id="cd2"><span>되찾기 코드</span></button>' : ''}</div>
+    <h2 class="gh">내 기록</h2><div class="mg">${row('book', '#/ledger', '짠 성적표·장부')}${row('pin', '#/care', '챙길 것')}${row('box', '#/box', '응모함')}${row('cal', '#/box?v=cal', '응모 달력')}${row('zero', '#/spend', '무지출 달력')}${row('fixed', '#/spend/fixed', '고정비')}${row('routine', '#/apps', '앱테크 루틴')}${row('love', '#/zone?saved=1', '찜한 식당')}</div>
+    <h2 class="gh">알림</h2><div class="mg">${row('bell', '#/notices', '알림함', state.unread ? `${state.unread}` : '')}${row('bellset', '#/settings/notice', '알림 설정')}${row('word', '#/settings/keyword', '기다리는 단어', me?.keywords.length ? `${me.keywords.length}` : '')}</div>
+    <h2 class="gh">응모 편하게</h2><div class="mg">${row('filter', '#/settings/filters', '내 필터')}${row('phrase', '#/settings/phrases', '자주 쓰는 문구')}${row('hide', '#/settings/blocked', '숨길 단어')}<button class="mn" id="rp">${ic('report', 38)}<span>이벤트 제보</span></button></div>
+    <h2 class="gh">더 보기</h2><div class="mg">${row('deal', '#/deals', '핫딜')}${row('text', '#/settings/display', '글자 크기')}${row('about', '#/about', '운영 기준')}${me ? `<button class="mn" id="wh">${mascotFace('happy', 38)}<span>캐릭터 바꾸기</span></button><button class="mn" id="cd2">${ic('key', 38)}<span>되찾기 코드</span></button>` : ''}</div>
     ${me ? '<p class="dim c" style="margin-top:20px"><button class="link-btn" id="lo">로그아웃</button></p>' : ''}`;
   $view.querySelector('#lg')?.addEventListener('click', loginSheet);
-  $view.querySelector('#rp').onclick = () => requireLogin() && reportEventSheet();
+  $view.querySelector('#wh')?.addEventListener('click', whoSheet); $view.querySelector('#rp').onclick = () => requireLogin() && reportEventSheet();
   $view.querySelector('#lo')?.addEventListener('click', logoutSheet); $view.querySelectorAll('#cd, #cd2').forEach(b => b.onclick = () => codeSheet(viewAll));
 }
 
 export async function viewAbout() {
   const r = await api('/ranking/users');
   $view.innerHTML = `<a href="#/all" class="back">‹ 전체</a><h1 class="page">포인트와 운영 기준</h1>
-    <dl class="facts"><div><dt>출석</dt><dd>5P, 7일 이어지면 30P 더</dd></div><div><dt>이벤트 제보</dt><dd>올라가면 5P</dd></div><div><dt>내용 바로잡기</dt><dd>반영되면 3P</dd></div><div><dt>앱 평가·수익 인증</dt><dd>각 20P·10P</dd></div><div><dt>글·댓글</dt><dd>게시판 글 10P, 댓글 2P</dd></div><div><dt>챌린지 성공</dt><dd>30P</dd></div><div><dt>짠내존 제보</dt><dd>올라가면 5P</dd></div></dl>
+    <dl class="facts"><div><dt>출석</dt><dd>5P, 7일 이어지면 30P 더</dd></div><div><dt>이벤트 제보</dt><dd>올라가면 5P</dd></div><div><dt>내용 바로잡기</dt><dd>반영되면 3P</dd></div><div><dt>앱 평가·받은 금액 적기</dt><dd>각 20P·10P</dd></div><div><dt>글·댓글</dt><dd>게시판 글 10P, 댓글 2P</dd></div><div><dt>챌린지 성공</dt><dd>30P</dd></div><div><dt>짠내존 제보</dt><dd>올라가면 5P</dd></div></dl>
     <p class="notice">포인트를 쓸 곳은 아직 준비 중이에요.</p>
     <section class="sec"><h2>이벤트는 이렇게 올려요</h2><ul class="how"><li>주최 측 원본 페이지에 경품과 마감일이 적힌 이벤트를 올려요. 사람이 아니라 프로그램이 확인한 것은 ‘자동으로 확인’이라고 적어요. 다른 점을 알려 주시면 바로 내리고 다시 봐요.</li><li>추천 점수는 걸리는 시간, 뽑는 인원, 부담, 정보 충실도로 매겨요. 광고비는 넣지 않아요.</li><li>응모와 개인정보 입력은 모두 주최 측 페이지에서 이루어져요.</li></ul></section>
     <section class="sec"><h2>이런 제보는 올리지 않아요</h2><ul class="how"><li>이미 올라온 이벤트</li><li>초대·추천인 코드가 들어간 링크</li><li>할인 판매나 특가 홍보가 목적인 글</li><li>주최 측 공식 페이지가 없는 이벤트</li></ul></section>

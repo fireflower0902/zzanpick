@@ -8,11 +8,12 @@ import { randomBytes, randomInt } from '../shim/crypto.js';
 
 await loadEnv();
 const { db, prep } = await import('./db.js');
-const { rankApps, rewardsForApp, ratingStats, dedupeRewards, SORTS, GROUPS } = await import('./ranking.js');
+const { rankApps, startApps, rewardsForApp, ratingStats, dedupeRewards, SORTS, CATS, PAYS } = await import('./ranking.js');
 const { runCrawl } = await import('./crawler/crawl.js');
 const { jjanScore } = await import('./crawler/clean.js');
 const { runWatch } = await import('./crawler/watch.js');
 const { growMap, traceOne } = await import('./crawler/spots.js');
+const { refreshAppStores } = await import('./crawler/app-stores.js');
 const { runOpenList } = await import('./crawler/openlist.js');
 const { runAuto, recheckAuto, sweep } = await import('./auto.js');
 const { registerAdmin, startAdmin, movedAdmin } = await import('./admin.js');
@@ -47,7 +48,7 @@ const need = (cond, status, msg) => { if (!cond) throw new HttpError(status, msg
 
 function currentUser(req) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  return token ? db.prepare('SELECT id, nickname, points, streak, last_checkin FROM users WHERE token = ?').get(token) : null;
+  return token ? db.prepare('SELECT id, nickname, points, streak, last_checkin, mascot FROM users WHERE token = ?').get(token) : null;
 }
 const requireUser = req => { const u = currentUser(req); need(u, 401, '로그인이 필요해요'); return u; };
 const addPoints = (uid, n) => db.prepare('UPDATE users SET points = points + ? WHERE id = ?').run(n, uid);
@@ -60,12 +61,13 @@ const str = (v, max, name) => {
 const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 // ── 인증 (프로토타입: 닉네임 기반. 운영 시 카카오/애플 로그인으로 교체) ──
+const whoOf = v => { need(v === 'm' || v === 'f', 400, '함께할 캐릭터를 골라 주세요'); return v; };
 route('POST', '/api/auth', ({ body }) => {
   const nickname = str(body.nickname, 12, '닉네임');
   need(/^[가-힣a-zA-Z0-9_]+$/.test(nickname), 400, '닉네임은 한글·영문·숫자만 쓸 수 있어요');
   need(!db.prepare('SELECT 1 FROM users WHERE nickname = ?').get(nickname), 409, '이미 쓰는 닉네임이에요. 내 것이라면 되찾기 코드로 들어와 주세요');
-  const token = randomBytes(24).toString('hex');
-  db.prepare('INSERT INTO users (nickname, token) VALUES (?, ?)').run(nickname, token);
+  const mascot = body.mascot == null ? null : whoOf(body.mascot), token = randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO users (nickname, token, mascot) VALUES (?, ?, ?)').run(nickname, token, mascot);
   return { token, nickname };
 });
 
@@ -74,6 +76,12 @@ route('GET', '/api/me', ({ req }) => {
   const keywords = db.prepare('SELECT keyword FROM keywords WHERE user_id = ?').all(u.id).map(r => r.keyword);
   const entries = db.prepare(`SELECT status, COUNT(*) c FROM event_entries WHERE user_id = ? GROUP BY status`).all(u.id);
   return { ...u, has_code: !!db.prepare('SELECT recover_hash h FROM users WHERE id = ?').get(u.id).h, keywords, entries: Object.fromEntries(entries.map(e => [e.status, e.c])), checked_today: u.last_checkin === today() };
+});
+
+route('POST', '/api/me/mascot', ({ req, body }) => {
+  const u = requireUser(req), mascot = whoOf(body.mascot);
+  db.prepare('UPDATE users SET mascot = ? WHERE id = ?').run(mascot, u.id);
+  return { mascot };
 });
 
 route('POST', '/api/me/checkin', ({ req }) => {
@@ -108,7 +116,7 @@ route('GET', '/api/home', ({ req }) => {
   const hot = db.prepare(`SELECT * FROM deals WHERE kind='deal' AND (status IS NULL OR status != 'ended')
       AND posted_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 day')`).all()
     .map(d => ({ ...d, jjan: jjanScore(d) })).sort((a, b) => b.jjan - a.jjan).slice(0, 5);
-  const topApps = rankApps().slice(0, 3);
+  const topApps = startApps(3);
   const posts = db.prepare(`SELECT p.*, u.nickname FROM posts p JOIN users u ON u.id = p.user_id WHERE p.hidden = 0 ORDER BY p.likes * 2 + p.comment_count DESC, p.created_at DESC LIMIT 4`).all();
   let keywordHits = [];
   if (u) {
@@ -156,18 +164,18 @@ const kstDay = n => new Date(Date.now() + 9 * 3600_000 + n * 86400000).toISOStri
 route('GET', '/api/routine', ({ req }) => {
   const u = currentUser(req); const t = today();
   const days = Array.from({ length: 7 }, (_, i) => kstDay(i - 6));
-  if (!u) return { today: t, days: days.map(d => ({ day: d, n: 0 })), apps: [], minutes: 0, monthly: 0, streak: 0 };
+  if (!u) return { today: t, days: days.map(d => ({ day: d, n: 0 })), apps: [], streak: 0 };
   const mine = new Map(db.prepare(`SELECT app_id, slot FROM app_usage WHERE user_id = ? AND status = 'using'`).all(u.id).map(r => [r.app_id, r.slot]));
   const since = new Date(Date.now() - 86400000).toISOString();
   const checks = db.prepare('SELECT app_id, day FROM routine_checks WHERE user_id = ? AND day > ?').all(u.id, kstDay(-120));
   const byDay = {}; for (const c of checks) byDay[c.day] = (byDay[c.day] || 0) + 1;
   const items = db.prepare('SELECT i.*, EXISTS(SELECT 1 FROM routine_item_checks c WHERE c.item_id = i.id AND c.day = ?) done FROM routine_items i WHERE user_id = ?').all(t, u.id);
   for (const c of db.prepare('SELECT c.day FROM routine_item_checks c JOIN routine_items i ON i.id = c.item_id WHERE i.user_id = ? AND c.day > ?').all(u.id, kstDay(-120))) byDay[c.day] = (byDay[c.day] || 0) + 1;
-  const apps = rankApps().filter(a => mine.has(a.id)).map(a => ({ id: a.id, slot: mine.get(a.id), name: a.name, group: a.group, minutes: a.minutes, monthly: a.effective, link: a.link,
+  const apps = rankApps().filter(a => mine.has(a.id)).map(a => ({ id: a.id, slot: mine.get(a.id), name: a.name, group: a.group, cat: a.cats[0], icon: a.icon, link: a.link,
     done: checks.some(c => c.app_id === a.id && c.day === t), rewards: rewardsForApp(a.id, 3).filter(r => r.posted_at > since) }));
   let streak = 0; for (let i = byDay[t] ? 0 : -1; byDay[kstDay(i)]; i--) streak++;
   const mineItems = items.map(i => ({ id: 'my' + i.id, own: true, slot: i.slot, name: i.name, link: i.link, done: !!i.done, rewards: [] }));
-  return { today: t, days: days.map(d => ({ day: d, n: byDay[d] || 0 })), apps: [...apps, ...mineItems], minutes: apps.reduce((s, a) => s + a.minutes, 0), monthly: apps.reduce((s, a) => s + a.monthly, 0), streak };
+  return { today: t, days: days.map(d => ({ day: d, n: byDay[d] || 0 })), apps: [...apps, ...mineItems], streak };
 });
 const SLOTS = ['am', 'noon', 'pm'];
 route('POST', '/api/routine', ({ req, body }) => {
@@ -214,13 +222,13 @@ route('GET', '/api/ledger', ({ req, query }) => {
     all_time: prizes.reduce((s, p) => s + (p.value || 0), 0) + apps.reduce((s, a) => s + a.value, 0), unpriced: prizes.filter(p => p.value == null).length };
 });
 
-// ── 앱테크 랭킹 ────────────────────────────────────
+// ── 앱테크 앱 모음 ────────────────────────────────────
 route('GET', '/api/apps', ({ req, query }) => {
   const u = currentUser(req);
-  const items = rankApps({ sort: query.sort, group: query.group, cashOnly: query.cash === '1', quick: query.quick === '1' });
+  const items = query.start ? startApps(5) : rankApps({ sort: query.sort, group: CATS[query.group] ? query.group : '', os: query.os, pay: PAYS[query.pay] ? query.pay : '', q: query.q });
   const mine = u ? Object.fromEntries(db.prepare('SELECT app_id, status FROM app_usage WHERE user_id = ?').all(u.id).map(r => [r.app_id, r.status])) : {};
   for (const a of items) a.my_usage = mine[a.id] || null;
-  return { items, sorts: SORTS, groups: GROUPS };
+  return { items: [...items], sorts: SORTS, cats: CATS, pays: PAYS, counts: items.counts, all: items.all };
 });
 
 route('GET', '/api/apps/:id', ({ req, params, query }) => {
@@ -301,7 +309,7 @@ route('POST', '/api/ratings/:rid/helpful', ({ req, params }) => {
   return { voted: !had };
 });
 
-// 수익 인증 (지난달 받은 금액) — 같은 달은 덮어쓰기
+// 받은 금액 적기 (내 장부에 더해진다. 앱 순서에는 쓰지 않는다) — 같은 달은 덮어쓰기
 route('POST', '/api/apps/:id/earnings', ({ req, params, body }) => {
   const u = requireUser(req);
   need(db.prepare('SELECT 1 FROM apps WHERE id = ?').get(params.id), 404, '앱을 찾을 수 없어요');
@@ -351,7 +359,7 @@ route('GET', '/api/posts', ({ query }) => {
 
 route('GET', '/api/posts/:id', ({ req, params }) => {
   const u = currentUser(req);
-  const post = db.prepare(`SELECT p.*, u.nickname, w.nickname AS winner FROM posts p JOIN users u ON u.id = p.user_id
+  const post = db.prepare(`SELECT p.*, u.nickname, u.mascot AS who, w.nickname AS winner FROM posts p JOIN users u ON u.id = p.user_id
     LEFT JOIN users w ON w.id = p.winner_id WHERE p.id = ?`).get(+params.id);
   need(post && !post.hidden, 404, '글이 없거나 신고로 숨겨졌어요');
   const comments = db.prepare(`SELECT c.*, u.nickname FROM comments c JOIN users u ON u.id = c.user_id WHERE post_id = ? AND c.hidden = 0 ORDER BY c.created_at`).all(post.id);
@@ -512,6 +520,8 @@ server.listen(PORT, () => {
   if (CRAWL_MIN > 0) { const watch = () => runWatch(today()).catch(console.error); setTimeout(watch, 20_000); setInterval(watch, 30 * 60_000); } // 페이지마다 정한 간격(6·12·48시간)에 한 번
   if (CRAWL_MIN > 0) { const grow = () => growMap(today()).catch(console.error); setTimeout(grow, 6 * 60_000); setInterval(grow, 15 * 60_000); setInterval(() => traceOne().catch(console.error), 60_000); } // 이벤트 지도 넓히기
   if (CRAWL_MIN > 0) { const auto = async () => { try { sweep(today()); await recheckAuto(today()); await runAuto(today()); } catch (e) { console.error('auto', e); } }; setTimeout(auto, 3 * 60_000); setInterval(auto, 20 * 60_000); } // 기준에 맞는 이벤트 저절로 올리기
+  if (CRAWL_MIN > 0) { const stores = () => refreshAppStores().catch(console.error); setTimeout(stores, 9 * 60_000); setInterval(stores, 6 * 3600_000); } // 앱테크 앱의 스토어 평점·다운로드 수 (앱마다 일주일에 한 번)
+  if (CRAWL_MIN > 0) setTimeout(() => runCrawl().catch(console.error), 60_000); // 자주 다시 켜도 수집이 밀리지 않게 (8분 안에 읽은 곳은 건너뛴다)
   if (CRAWL_MIN > 0) setInterval(() => runCrawl().catch(console.error), Math.max(10, CRAWL_MIN) * 60_000);
 });
 
