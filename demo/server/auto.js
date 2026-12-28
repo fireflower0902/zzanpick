@@ -51,7 +51,8 @@ const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|�
 const MONEY = /수수료|무이자|(?<!(?:도서|장서|책|자료)\s?)대출(?!\s?(?:도서|증|반납|회원|권수|자료))|금리|환전|환율|청약|증권|계좌\s*개설|카드\s*(발급|신청)|보험|휴면|주식|펀드|코인|가상\s?자산|거래소|IRP|ISA\b/;
 const OTHER = /공모전|서포터즈|기자단|체험단|홍보대사|모집|선발|수강|교육생|강좌|특강|세미나|포럼|콘퍼런스|컨퍼런스|대회|콘테스트|마라톤|캠프|투어|워크숍|박람회|전시회|공연|채용|입찰|할인|특가|세일|판매|기획전|사전\s*예약|출시|멤버십|추천인|친구\s*(초대|추천)|당첨자|결과|종료|마감된/;
 const OVER = /종료된\s*이벤트\s*(입니다|이에요|예요)|이벤트[가는은]?\s*(이미\s*)?(종료|마감)\s*(되었|됐|했)|(응모|참여|접수|신청)[가는은이]?\s*(종료|마감)\s*(되었|됐)|조기\s*(종료|마감)/;
-const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}\s*기자\s|기사\s*(제보|입력|원문|본문)|전체\s*기사|입력\s*[:：]?\s*20\d\d\s?[.\-]|선호\s*(뉴스|매체)|사진\s*(출처|제공)?\s*[:：=]\s*[^\n]{0,30}(제공|인스타그램|공식)|보도\s*자료\s*(제공|배포)/;
+const NOTICE = /[^\n.]{0,60}(사이트|홈페이지|콘텐츠|컨텐츠)[^\n.]{0,30}저작권법[^\n.]{0,30}무단\s*전재[^\n]{0,40}/g; // 회사 홈페이지 맨 아래의 저작권 안내문은 기사 표시가 아니다
+const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}(?<!구)\s*기자\s|기사\s*(제보|입력|원문|본문)|전체\s*기사|입력\s*[:：]?\s*20\d\d\s?[.\-]|선호\s*(뉴스|매체)|사진\s*(출처|제공)?\s*[:：=]\s*[^\n]{0,30}(제공|인스타그램|공식)|보도\s*자료\s*(제공|배포)/;
 /** 게임 안에서만 쓰는 보상: 두 낱말 이상 나오면 게임 이벤트로 본다 */
 const GAME = /퀘스트|인게임|패치\s*노트|킬피드|길드|캐시샵|접속\s*(보상|유지)|출석\s*보상|미니\s*게임|스킨|서버\s*(점검|이전|통합)|레벨\s*\d|던전|몬스터|강화석|확률\s*공시|캐릭터\s*(생성|명)|닉네임\s*우편|우편함|점프맵|\d\s*크리스탈|런처\s*안내|유저\s*상점|마인크래프트|디스코드\s*(연동|포럼)|서버\s*위키/g;
 /** 다른 곳의 소식을 옮겨 적은 글 */
@@ -60,6 +61,8 @@ const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본�
 const ADBOARD = /무료\s*(홍보|광고)\s*게시판|자유롭게\s*홍보/;
 /** 화면 위아래에 붙는 배너 줄: 다른 이벤트의 경품일 수 있다 */
 const BANNER = /→|응모하기\s*$|추첨\s*D-\d/;
+/** 당첨되면 후기나 SNS 글을 꼭 올려야 하는 것: 경품 응모보다 체험단에 가깝다 */
+const DUTY = /(?:콘텐츠|후기|리뷰|게시물)[^\n]{0,20}(?:업로드|작성|게시|등록)[^\n]{0,6}필수|미션[^\n]{0,12}필수[^\n]{0,8}수행|(?:미션|후기|리뷰)[^\n]{0,6}미(?:이행|작성|등록)/;
 const ASK = /추첨|당첨|선착순|경품|전원\s*(증정|지급)|100%\s*(증정|지급)/;
 const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시술|의원|치과|한의원|담배|주류|와인|위스키|맥주|소주/;
 
@@ -95,7 +98,7 @@ export function judge(e, r, today) {
   const own = tidy(coreTitle(e.title, text)), whole = plainTitle(own).length >= 4 ? own : tidy(page) || own, // 게시판에 '댓글 이벤트'라고만 적혀 있으면 원본의 제목을 쓴다
     title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
-  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (ADBOARD.test(text) || TELLER.test(page) || TELLER.test(e.host || '') || TELLER.test(r.fields.host || '')) return no('주최 측 주소가 아님'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
+  if (NEWS.test(text.replace(NOTICE, ' ')) || /news(?!room)|ilbo|times|(?<!ex)press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (ADBOARD.test(text) || TELLER.test(page) || TELLER.test(e.host || '') || TELLER.test(r.fields.host || '')) return no('주최 측 주소가 아님'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
   if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
   if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음'); if (/(대상|최우수상?|우수상|장려상|총?\s*상금)\s*\d[\d,]*\s*(만|천|백|원)/.test(title)) return no('공모전');
@@ -105,6 +108,7 @@ export function judge(e, r, today) {
   const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
   if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && ((/대상|자격|참여|응모/.test(l) && LIMIT.test(l)) || (/대상/.test(l) && /이용\s*(후|하신|한|완료|고객|회원)|(방문|수강|참가)\s*(하신|한|완료|고객|회원)/.test(l))))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
+  if (DUTY.test(text)) return no('당첨된 뒤 꼭 해야 할 일이 있음');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
