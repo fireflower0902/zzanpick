@@ -55,7 +55,7 @@ const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣
 /** 게임 안에서만 쓰는 보상: 두 낱말 이상 나오면 게임 이벤트로 본다 */
 const GAME = /퀘스트|인게임|패치\s*노트|킬피드|길드|캐시샵|접속\s*(보상|유지)|출석\s*보상|미니\s*게임|스킨|서버\s*(점검|이전|통합)|레벨\s*\d|던전|몬스터|강화석|확률\s*공시|캐릭터\s*(생성|명)|닉네임\s*우편|우편함|점프맵/g;
 /** 다른 곳의 소식을 옮겨 적은 글 */
-const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본문|원문)\s*혹은\s*공고문|원문\s*(보기|바로\s*가기|링크)|주최\s*측\s*(홈페이지|사정)[^\n]{0,20}(확인|문의)/;
+const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본문|원문)\s*혹은\s*공고문|원문\s*(보기|바로\s*가기|링크)|주최자\s*공지|주최\s*측\s*(홈페이지|사정)[^\n]{0,20}(확인|문의)/;
 const ASK = /추첨|당첨|선착순|경품|전원\s*(증정|지급)|100%\s*(증정|지급)/;
 const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시술|의원|치과|한의원|담배|주류|와인|위스키|맥주|소주/;
 
@@ -71,7 +71,7 @@ const grams = s => { const t = String(s).toLowerCase().replace(/[^0-9a-z가-힣]
 const plainTitle = s => s.replace(/이벤트|댓글|참여|하기|안내|공지|경품|증정|추첨|퀴즈|설문|조사|응모|[^가-힣a-z0-9]/gi, '');
 /** 도메인만 있는 주최 이름을 페이지 제목에서 찾은 이름으로 바꾼다 */
 export function hostOf(host, pageTitle, spotName = null) {
-  host = String(host || '').replace(/\s*[-|(]?\s*(대표|공식)?\s*(홈페이지|누리집|사이트|국문|한국어|공식몰|쇼핑몰)\)?\s*$/, '').replace(/\s*(대표|공식)$/, '').trim() || null;
+  host = String(host || '').replace(/^\s*[\[(]?\s*(event|이벤트|notice|공지(사항)?)\s*[\])]\s*.*$/i, '').replace(/\s*[-|(]?\s*(대표|공식)?\s*(홈페이지|누리집|사이트|국문|한국어|공식몰|쇼핑몰)\)?\s*$/, '').replace(/\s*(대표|공식)$/, '').trim() || null;
   if (host && !/^[\w.-]+\.\w{2,}$/.test(host)) return host;
   for (const x of [...String(pageTitle || '').split(/\s*[|<>»:–—·]\s*|\s-\s/).reverse(), ...String(spotName || '').split(/\s*[|<>»:–—·]\s*|\s-\s/)]) { const s = x.trim(); if (s.length >= 2 && s.length <= 18 && /[가-힣]/.test(s) && !/이벤트|공지|안내|게시판|홈페이지|소식|목록|상세|페이지|메인|뉴스|알림|환영|\d{2,}/.test(s)) return s; }
   return host || null;
@@ -80,16 +80,18 @@ export function hostOf(host, pageTitle, spotName = null) {
 /** 목록의 설명까지 한 줄로 붙어 온 제목: 앞의 '…이벤트'까지만 쓴다. 자를 자리가 없으면 그대로 둔다(너무 길어 올리지 않는다) */
 const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설문\s*조사|챌린지|투표)(\s*이벤트)?(?=[\s,!.｜|:~(]|$)/)?.[0] || t;
 
+/** '주최: ○○생명'처럼 적힌 이름이 이 사이트 이름과 다르면 남의 이벤트를 소개하는 글로 본다 */
+const byOther = (lines, site) => { const flat = s => s.toLowerCase().replace(/\(주\)|㈜|주식회사|[^0-9a-z가-힣]/g, ''); for (const l of lines) { const m = l.length <= 60 && l.match(/^\W{0,3}주최(?:사|자|기관)?\s*[:：]\s*([^,/·|(]{2,25})/); if (m && flat(m[1]).length >= 2 && !flat(site).includes(flat(m[1]))) return true; } return false; };
 /** 원본(r = extractEvent 결과)을 보고 올려도 되는지 정한다 → { ok, why, f(고칠 값), proof(근거 문장) } */
 export function judge(e, r, today) {
   const no = why => ({ ok: false, why }); if (!r.ok || r.manual || !r.text) return no('원본을 글자로 읽을 수 없음');
   const text = r.text, lines = text.split('\n').map(s => s.trim()).filter(s => s.length >= 4), real = lines.filter(l => !MENU.test(l)), page = r.fields.title || '', host = new URL(r.final_url).hostname;
   const whole = tidy(coreTitle(e.title, text)) || tidy(page), title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
-  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글');
+  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
   if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
-  if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음');
+  if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음'); if (/(대상|최우수상?|우수상|장려상|총?\s*상금)\s*\d[\d,]*\s*(만|천|백|원)/.test(title)) return no('공모전');
   if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|기프트콘|증정|만족도|설문|소문내기|인증샷|룰렛|챌린지|투표|댓글/.test(title)) return no('응모형이 아님');
   { const a = grams(title), b = grams(text); if ([...a].filter(x => b.has(x)).length < a.size * .8) return no('원본에 같은 제목이 없음'); }
   if (OVER.test(text)) return no('끝났다고 적혀 있음');
