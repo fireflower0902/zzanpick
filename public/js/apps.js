@@ -1,67 +1,49 @@
-// 앱테크: 내 루틴 · 퀴즈·적립 · 랭킹 · 평가 · 수익 인증
-import { $view, state, api, esc, safeUrl, won, ago, toast, openSheet, closeSheet, onSubmit, act, requireLogin, reportSheet, skeleton, empty, needLogin, loadMe, setQuery, pageTabs, buzz } from './core.js';
+// 앱테크: 내 루틴 · 퀴즈·적립 · 앱 모음 · 평가 · 받은 금액
+import { $view, state, api, esc, safeUrl, ago, toast, openSheet, closeSheet, onSubmit, act, requireLogin, reportSheet, skeleton, empty, needLogin, loadMe, setQuery, pageTabs, buzz } from './core.js';
 import { dealRow } from './rows.js';
 import { mascot } from './char.js';
 
-// ── 화면: 앱테크 랭킹 ───────────────────────────
+// ── 화면: 앱 모음 ───────────────────────────
 const USAGE = { using: '사용 중', quit: '써봤어요', want: '관심 있어요' };
 const PERIOD = { lt1m: '1개월 미만', '1to6m': '1~6개월', gt6m: '6개월 이상' };
 const SUBS = [['r_reward', 'reward', '적립 체감'], ['r_payout', 'payout', '출금 편의'], ['r_ads', 'ads', '광고 부담 적음'], ['r_stable', 'stable', '앱 안정성']];
 const stars = (n, size = '') => `<span class="stars ${size}" role="img" aria-label="별점 ${(+n).toFixed(1)}점"><i>★★★★★</i><b style="width:${n * 20}%">★★★★★</b></span>`;
 
+/** 평가 수: 12,345 → 1.2만 */
+const big = n => (n >= 1e4 ? `${(n / 1e4).toFixed(n < 1e5 ? 1 : 0).replace(/\.0$/, '')}만` : (n || 0).toLocaleString('ko-KR'));
+const OS = { android: '안드로이드', ios: '아이폰' };
 function appMetric(a, sort) {
   switch (sort) {
-    case 'rating': return [a.rating_avg != null ? a.rating_avg.toFixed(1) : '–', a.rating_count ? `평가 ${a.rating_count}` : '평가 없음'];
-    case 'monthly': return [won(a.effective).replace('원', ''), '원/월'];
-    case 'hourly': return [won(a.hourly).replace('원', ''), '원/시간'];
-    case 'payout': return [a.payout_adj.toFixed(1), a.payout];
-    case 'popular': return [a.using_count, '명 사용 중'];
-    case 'trending': return [a.trend, '최근 활동'];
-    default: return [a.score, '점'];
+    case 'star': return [a.store_star != null ? a.store_star.toFixed(1) : '–', a.store_n ? `평가 ${big(a.store_n)}` : '평가 없음'];
+    case 'cnt': return [big(a.store_n), '스토어 평가'];
+    case 'jjan': return [a.rating_avg != null ? a.rating_avg.toFixed(1) : '–', a.rating_count ? `짠픽 평가 ${a.rating_count}` : '평가 없음'];
+    case 'using': return [a.using_count, '명 사용 중'];
+    default: return a.g_dl ? [a.g_dl, a.global ? '세계 다운로드' : '다운로드'] : ['–', '다운로드 비공개'];
   }
 }
+/** 어느 휴대폰에서 되는지. 한쪽에만 있으면 그 사실이 먼저 보이게 */
+const osTags = a => Object.entries(OS).map(([k, l]) => { const r = k === 'ios' ? a.i_rating : a.g_rating, n = k === 'ios' ? a.i_count : a.g_count; return a[k] ? `<span class="os">${l}${n ? ` <b class="num">${r.toFixed(1)}</b>` : ''}</span>` : `<span class="os no">${l} 없음</span>`; }).join('');
 
-export const appRow = (a, sort = 'score') => {
+export const appRow = (a, sort = 'dl') => {
   const [v, unit] = appMetric(a, sort);
-  return `<a class="rank-row" href="#/apps/${a.id}"><div class="rank-no">${a.rank}</div>
-    <div><strong>${esc(a.name)}</strong> ${a.my_usage === 'using' ? '<span class="badge green">쓰는 중</span>' : ''}
-      <div class="m"><span>${esc(a.group)}</span><span>월 <b class="num">${won(a.effective)}</b></span><span>하루 ${a.minutes}분</span><span>${a.rating_avg != null ? `별점 <b class="num">${a.rating_avg.toFixed(1)}</b>` : '평가 없음'}</span></div></div>
+  return `<a class="rank-row ${a.rank ? '' : 'nr'}" href="#/apps/${a.id}">${a.rank ? `<div class="rank-no">${a.rank}</div>` : ''}
+    <div><strong>${esc(a.name)}</strong> ${a.my_usage === 'using' ? '<span class="badge green">쓰는 중</span>' : ''}<p class="ap-s">${esc(a.summary)}</p><div class="m">${osTags(a)}</div></div>
     <div class="score"><b class="num">${v}</b><small>${unit}</small></div></a>`;
 };
 
 async function rankView(q, root) {
-  const sort = q.get('sort') || 'score';
-  const group = q.get('group') || '';
-  const cash = q.get('cash') === '1', quick = q.get('quick') === '1';
-  const go = patch => { const p = new URLSearchParams({ tab: 'rank', sort, group, cash: cash ? '1' : '', quick: quick ? '1' : '', ...patch }); for (const [k, v] of [...p]) if (!v) p.delete(k); location.hash = '#/apps?' + p; };
-  root.innerHTML = `
-    <p class="sub">실제로 받는 돈과 써 본 사람들의 평가로 줄 세워요.</p>
-    <div class="bar-f"><label class="sel"><span class="vh">순서</span><select id="sorts"></select></label><button class="chip ${cash ? 'on' : ''}" data-cash aria-pressed="${cash}">현금 출금</button><button class="chip ${quick ? 'on' : ''}" data-quick aria-pressed="${quick}">하루 5분</button></div>
-    <div class="chips" style="padding-bottom:6px">
-      <button class="chip ${!group ? 'on' : ''}" data-g="">전체</button>
-      ${['걷기', '퀴즈·출석', '설문', '적립·리뷰', '방치·시청'].map(g => `<button class="chip ${group === g ? 'on' : ''}" data-g="${g}">${g}</button>`).join('')}
-    </div>
-    <p class="dim" id="sortDesc" style="margin:0 0 4px"></p>
-    <div class="card" id="list">${skeleton(6)}</div>
-    <details class="formula">
-      <summary>짠픽 추천 점수는 이렇게 매겨요</summary>
-      <p><b>종합</b> = 만족도 35% + 효율 25% + 출금편의 20% + 신뢰 20%</p>
-      <p><b>만족도</b>: 사용자 별점의 <b>보정 평균</b>. 평가가 적은 앱은 운영자 기준값 쪽으로 당겨서, 평가 1개짜리 5.0점 앱이 1등 하지 않게 해요.<br>
-      <code>보정 평점 = (평가수 × 평균 + 5 × 기준값) ÷ (평가수 + 5)</code></p>
-      <p><b>효율</b>: 시간당 수익을 "전체 앱 대비" 50% + "같은 유형 안에서의 순위" 50%로 봐요. 설문 앱과 만보기 앱을 한 잣대로만 비교하지 않기 위해서예요.</p>
-      <p><b>월 수익</b>: 운영자 추정치(보수적으로 범위 하위 35%)에서 시작해, 수익 인증이 쌓일수록 실제 인증 금액의 중앙값 쪽으로 옮겨가요 (인증 10건이면 70%).</p>
-      <p><b>출금편의</b>: 현금 출금 가능 여부 + 사용자 "출금 편의" 평가. <b>신뢰</b>: 운영사 안정성 60% + 사용자 "앱 안정성" 평가 40%.</p>
-      <p><b>검증 부족 감점</b>: 사용자 평가·수익 인증이 없는 앱은 최대 8점을 빼요. 평가 5개와 인증 5건이 쌓이면 감점이 사라져요. 운영자 추정만으로 1등이 되지 않게 하기 위해서예요.</p>
-      <p>광고비나 제휴 수수료를 받아도 점수에는 반영하지 않아요.</p>
-    </details>`;
-  root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => go({ group: b.dataset.g }));
-  root.querySelector('[data-cash]').onclick = () => go({ cash: cash ? '' : '1' });
-  root.querySelector('[data-quick]').onclick = () => go({ quick: quick ? '' : '1' });
-  const d = await api(`/apps?sort=${sort}&group=${encodeURIComponent(group)}&cash=${cash ? 1 : ''}&quick=${quick ? 1 : ''}`);
-  root.querySelector('#sorts').innerHTML = Object.entries(d.sorts).map(([k, s]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>${s.label}</option>`).join('');
-  root.querySelector('#sortDesc').textContent = d.sorts[sort]?.desc || '';
-  root.querySelector('#sorts').onchange = e => go({ sort: e.target.value });
-  root.querySelector('#list').innerHTML = d.items.length ? d.items.map(a => appRow(a, sort)).join('') : '<div class="empty">조건에 맞는 앱이 없어요</div>';
+  const st = Object.fromEntries(['sort', 'group', 'os', 'pay', 'q'].map(k => [k, q.get(k) || ''])), go = patch => { location.hash = setQuery('#/apps', { tab: 'rank', ...st, ...patch }); };
+  const d = await api('/apps?' + new URLSearchParams({ ...st, sort: st.sort || 'dl' })), sort = d.sorts[st.sort] ? st.sort : 'dl', sel = (name, label, first, map) => `<label class="sel"><span class="vh">${label}</span><select data-k="${name}">${first ? `<option value="">${first}</option>` : ''}${Object.entries(map).map(([k, l]) => `<option value="${k}" ${(name === 'sort' ? sort : st[name]) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  root.innerHTML = `<form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.500 4.500"/></svg><input name="q" placeholder="앱 이름이나 하는 일" value="${esc(st.q)}" aria-label="앱 찾기" enterkeyhint="search"><button class="btn sm">찾기</button></form>
+    <nav class="ap-k" aria-label="종류로 고르기"><button type="button" class="chip ${st.group ? '' : 'on'}" data-g="" aria-pressed="${!st.group}">전체 <span class="num">${d.all}</span></button>${Object.entries(d.cats).map(([k, l]) => `<button type="button" class="chip ${st.group === k ? 'on' : ''}" data-g="${k}" aria-pressed="${st.group === k}" ${d.counts[k] ? '' : 'disabled'}>${l} <span class="num">${d.counts[k]}</span></button>`).join('')}</nav>
+    <div class="bar-f"><div class="seg" role="group" aria-label="내 휴대폰">${[['', '모든 휴대폰'], ...Object.entries(OS)].map(([k, l]) => `<button type="button" data-os="${k}" aria-pressed="${st.os === k}">${l}</button>`).join('')}</div>${sel('pay', '받는 방법', '받는 방법 전체', d.pays)}${sel('sort', '순서', '', Object.fromEntries(Object.entries(d.sorts).map(([k, x]) => [k, x.label])))}</div>
+    <p class="count"><b class="num">${d.items.length}</b>개${st.group || st.os || st.pay || st.q ? '<button class="link-btn" data-reset>조건 지우기</button>' : ''}</p>
+    ${d.sorts[sort].desc ? `<p class="dim" style="margin:0 0 4px">${d.sorts[sort].desc}${sort === 'dl' && st.os === 'ios' ? ' 앱스토어는 다운로드 수를 공개하지 않아서 구글플레이 숫자로 줄 세웠어요.' : ''}</p>` : ''}
+    <div class="card" id="list">${d.items.length ? d.items.map(a => appRow(a, sort)).join('') : empty('조건에 맞는 앱이 없어요', '종류나 휴대폰 조건을 바꿔 보세요.', '<button class="btn ghost" data-reset>조건 지우기</button>')}</div>
+    <p class="notice">평점과 다운로드 수는 구글플레이와 앱스토어에 공개된 숫자이고 일주일마다 새로 읽어요. 광고비나 제휴 여부는 순서에 넣지 않아요. 받는 방법과 조건은 앱마다 자주 바뀌니 시작하기 전에 앱 안내를 확인하세요.</p>`;
+  root.querySelector('form').onsubmit = e => { e.preventDefault(); go({ q: e.target.q.value.trim() }); };
+  root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => go({ group: b.dataset.g })); root.querySelectorAll('[data-os]').forEach(b => b.onclick = () => go({ os: b.dataset.os }));
+  root.querySelectorAll('[data-k]').forEach(x => x.onchange = () => go({ [x.dataset.k]: x.value === 'dl' ? '' : x.value })); root.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => go({ group: '', os: '', pay: '', q: '' }));
 }
 
 export async function viewAppDetail(id, q) {
@@ -72,7 +54,9 @@ export async function viewAppDetail(id, q) {
   $view.innerHTML = `
     <a href="#/apps" class="back">‹ 앱테크</a>
     <h1 class="page" style="margin-bottom:4px">${esc(a.name)}</h1>
-    <p class="sub">${esc(a.category)}${a.summary ? ` · ${esc(a.summary)}` : ''}</p>
+    <p class="sub">${esc(a.summary)}</p>
+    <div class="m ap-c">${a.cat_names.map((c, i) => `<a class="os" href="#/apps?tab=rank&group=${a.cats[i]}">${esc(c)}</a>`).join('')}</div>
+    <div class="stores">${Object.entries(OS).map(([k, l]) => { const on = a[k], r = k === 'ios' ? a.i_rating : a.g_rating, n = k === 'ios' ? a.i_count : a.g_count; return `<div class="${on ? '' : 'no'}"><b>${l}</b>${on ? `<p><strong class="num">${n ? r.toFixed(1) : '–'}</strong> <span>${n ? `평가 ${big(n)}` : '평가 없음'}</span></p><p class="dim">${k === 'ios' ? '다운로드 수 비공개' : `다운로드 ${esc(a.g_dl || '–')}${a.global ? ' (세계 합계)' : ''}`}</p><a class="btn ghost sm" href="${k === 'ios' ? `https://apps.apple.com/kr/app/id${a.ios}` : `https://play.google.com/store/apps/details?id=${a.android}`}" target="_blank" rel="noopener">${k === 'ios' ? '앱스토어' : '구글플레이'}에서 보기</a>` : `<p class="dim">${k === 'ios' ? '한국 앱스토어' : '구글플레이'}에서 찾지 못했어요</p>`}</div>`; }).join('')}</div>
 
     <div class="usage-bar" role="group" aria-label="내 사용 현황">
       ${Object.entries(USAGE).map(([k, l]) => `<button class="entry-btn ${my?.usage === k ? 'on' : ''}" data-usage="${k}">${l}</button>`).join('')}
@@ -92,29 +76,10 @@ export async function viewAppDetail(id, q) {
       ${stats.pros.slice(0, 4).map(t => `<span class="tag good">${esc(t.tag)} <b>${t.n}</b></span>`).join('')}
       ${stats.cons.slice(0, 4).map(t => `<span class="tag bad">${esc(t.tag)} <b>${t.n}</b></span>`).join('')}</div>` : ''}
 
-    <section class="sec"><h2>얼마나 벌 수 있나</h2>
-      <div>
-        <div class="sum">
-          <div><b>${won(a.effective)}</b><span>실효 월수익</span></div>
-          <div><b>${a.minutes}분</b><span>하루 소요</span></div>
-          <div><b>${won(a.hourly)}</b><span>시간당</span></div>
-        </div>
-        <p class="dim">
-          운영자 추정 <b class="num">${won(a.monthly_min)} ~ ${won(a.monthly_max)}</b>
-          ${a.earning_count ? ` · 수익 인증 중앙값 <b class="num">${won(a.user_median)}</b> (${a.earning_count}건)` : ' · 아직 수익 인증이 없어요'}<br>
-          출금: ${esc(a.withdraw)}<br>정보 기준일 ${esc(a.updated_at || '')}</p>
-        <button class="btn ghost sm" id="earn">${my?.earning ? `수익 인증 수정 (${my.earning.month})` : '지난달 받은 금액 인증 +10P'}</button>
-      </div>
-    </section>
-
-    <section class="sec"><div class="sec-h"><h2>짠픽 추천 ${a.score}점</h2></div>
-      <div class="breakdown">
-        ${[['만족도', a.breakdown.satisfaction, '35%'], ['효율', a.breakdown.efficiency, '25%'], ['출금편의', a.breakdown.payout, '20%'], ['신뢰', a.breakdown.trust, '20%']]
-          .map(([l, v, w]) => `<div><div class="lbl"><span>${l} <small>${w}</small></span><span class="num">${v}</span></div><div class="bar"><i style="width:${v}%"></i></div></div>`).join('')}
-        ${a.data_penalty ? `<div class="lbl neg"><span>검증 부족 감점 <small>평가·인증이 쌓이면 사라져요</small></span><span class="num">−${a.data_penalty}</span></div>` : ''}
-      </div></section>
-
-    ${a.tip || a.caution ? `<section class="sec">${a.tip ? `<h2>이렇게 쓰면 좋아요</h2><p class="sub">${esc(a.tip)}</p>` : ''}${a.caution ? `<h2>주의할 점</h2><p class="sub">${esc(a.caution)}</p>` : ''}</section>` : ''}
+    <section class="sec"><h2>어떻게 받나</h2><dl class="facts">
+      <div><dt>받는 방법</dt><dd>${a.pay_names.map(esc).join(', ') || '앱 안내에서 확인해 주세요'}</dd></div>${a.withdraw ? `<div><dt>조건</dt><dd>${esc(a.withdraw)}</dd></div>` : ''}${a.tip ? `<div><dt>알아 둘 점</dt><dd>${esc(a.tip)}</dd></div>` : ''}${a.caution ? `<div><dt>주의할 점</dt><dd>${esc(a.caution)}</dd></div>` : ''}</dl>
+      <p class="dim">${+(a.updated_at || '').slice(5, 7)}월 ${+(a.updated_at || '').slice(8)}일에 확인한 내용이에요. 조건은 바뀔 수 있어요.${a.store_at ? ` 스토어 숫자는 ${+a.store_at.slice(5, 7)}월 ${+a.store_at.slice(8)}일 기준.` : ''}${a.link ? ` <a class="lk" href="${safeUrl(a.link)}" target="_blank" rel="noopener">공식 안내</a>` : ''}</p>
+      <button class="btn ghost sm" id="earn">${my?.earning ? `받은 금액 고치기 (${+my.earning.month.slice(5)}월)` : '받은 금액 내 장부에 적기 +10P'}</button></section>
 
     <section class="sec"><div class="sec-h"><h2>최근 퀴즈·적립</h2></div>
       <div class="card">${rewards.length ? rewards.map(r => dealRow({ ...r, kind: 'reward' })).join('') : '<div class="empty">최근 올라온 정보가 없어요</div>'}</div></section>
@@ -197,32 +162,31 @@ function ratingSheet(a, mine, tags, done) {
 
 function earningSheet(a, mine, done) {
   const last = new Date(Date.now() + 9 * 3600_000); last.setUTCMonth(last.getUTCMonth() - 1);
-  openSheet(`<h3>${esc(a.name)} 수익 인증</h3>
+  openSheet(`<h3>${esc(a.name)}에서 받은 금액</h3>
     <form class="form">
       <label>받은 달 <input name="month" type="month" value="${mine?.month || last.toISOString().slice(0, 7)}" required></label>
       <label>그 달에 실제로 받은 금액(원) <input name="monthly_earned" type="number" min="0" max="1000000" inputmode="numeric" required value="${mine?.monthly_earned ?? ''}"></label>
-      <label>하루 평균 사용 시간(분) <input name="minutes_per_day" type="number" min="1" max="600" inputmode="numeric" value="${mine?.minutes_per_day ?? ''}"></label>
-      <button class="btn">인증하기</button>
-      <p class="notice">랭킹의 "월 수익·시간 효율"에 반영돼요. 정식 버전에서는 적립 내역 캡처로 검수할 예정이에요.</p>
+      <button class="btn">장부에 적기</button>
+      <p class="notice">나만 보는 내 장부의 번 돈에 더해져요. 앱 순서에는 쓰지 않아요.</p>
     </form>`, el => el.querySelector('form').onsubmit = async e => {
       e.preventDefault();
-      try { await api(`/apps/${a.id}/earnings`, { body: Object.fromEntries(new FormData(e.target)) }); closeSheet(); toast('인증 완료! 랭킹에 반영됐어요'); await loadMe(); done(); }
+      try { await api(`/apps/${a.id}/earnings`, { body: Object.fromEntries(new FormData(e.target)) }); closeSheet(); toast('장부에 적었어요'); await loadMe(); done(); }
       catch (err) { toast(err.message); }
     });
 }
 
 
-// ── 앱테크 첫 화면: 내 루틴 · 오늘의 퀴즈·적립 · 앱 순위 ──
+// ── 앱테크 첫 화면: 내 루틴 · 오늘의 퀴즈·적립 · 앱 모음 ──
 export async function viewApps(q) {
-  const tab = q.get('tab') === 'quiz' ? 'quiz' : q.get('tab') === 'rank' || ['sort', 'group', 'cash', 'quick'].some(k => q.has(k)) ? 'rank' : 'routine';
-  $view.innerHTML = `${pageTabs('앱테크', [['#/apps', '내 루틴', tab === 'routine'], ['#/apps?tab=quiz', '퀴즈·적립', tab === 'quiz'], ['#/apps?tab=rank', '앱 순위', tab === 'rank']])}<div id="ar">${skeleton(5)}</div>`;
+  const tab = q.get('tab') === 'quiz' ? 'quiz' : q.get('tab') === 'rank' || ['sort', 'group', 'os', 'pay'].some(k => q.has(k)) ? 'rank' : 'routine';
+  $view.innerHTML = `${pageTabs('앱테크', [['#/apps', '내 루틴', tab === 'routine'], ['#/apps?tab=quiz', '퀴즈·적립', tab === 'quiz'], ['#/apps?tab=rank', '앱 모음', tab === 'rank']])}<div id="ar">${skeleton(5)}</div>`;
   const root = $view.querySelector('#ar');
   return tab === 'rank' ? rankView(q, root) : tab === 'quiz' ? quizView(q, root) : routineView(root);
 }
 const SLOT = [['am', '아침에'], ['noon', '점심에'], ['pm', '자기 전에'], ['', '아무 때나']];
 /** 루틴 체크 한 줄: 홈과 앱테크 화면이 같이 쓴다 */
 export const routineRow = (a, dots = false) => `<div class="row routine"><label class="check"><input type="checkbox" data-rt="${a.id}" ${a.done ? 'checked' : ''} aria-label="${esc(a.name)} 했어요"><span></span></label>
-    <div class="main">${a.own ? (a.link ? `<a class="t" href="${safeUrl(a.link)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : `<span class="t">${esc(a.name)}</span>`) : `<a class="t" href="#/apps/${a.id}">${esc(a.name)}</a><div class="m"><span>${a.minutes}분</span><span>월 약 ${won(a.monthly)}</span></div>`}
+    <div class="main">${a.own ? (a.link ? `<a class="t" href="${safeUrl(a.link)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : `<span class="t">${esc(a.name)}</span>`) : `<a class="t" href="#/apps/${a.id}">${esc(a.name)}</a><div class="m"><span>${esc(a.group)}</span></div>`}
     ${a.rewards.map(x => `<a class="routine-link" href="${safeUrl(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join('')}</div>${dots ? `<button class="dots" data-dots="${a.id}" aria-label="${esc(a.name)} 바꾸기">···</button>` : ''}</div>`;
 export function bindRoutine(root, reload) {
   root.querySelectorAll('[data-rt]').forEach(c => c.onchange = async () => { try { await api(`/routine/${c.dataset.rt}/check`, { body: { on: c.checked } }); if (c.checked) buzz(); reload(c.checked); } catch (e) { c.checked = !c.checked; toast(e.message); } });
@@ -230,23 +194,22 @@ export function bindRoutine(root, reload) {
 function addSheet(done) {
   let slot = '';
   openSheet(`<h3>할 일 더하기</h3><form class="form"><label>무엇을 챙길까요? <input name="name" maxlength="30" required autofocus placeholder="예: 은행 앱 출석, 카드사 룰렛"></label><fieldset class="fg" style="margin:0"><legend>언제 할까요?</legend><div class="opts">${SLOT.map(([k, l]) => `<button type="button" class="opt" data-s="${k}" aria-pressed="${k === ''}">${l}</button>`).join('')}</div></fieldset>
-    <label>바로 갈 주소 <input name="link" type="url" placeholder="안 적어도 돼요"></label><button class="btn">더하기</button></form><p class="notice">앱테크 앱은 <a class="lk" href="#/apps?tab=rank">앱 순위</a>에서 고르면 시간과 예상 수익도 함께 계산돼요.</p>`, el => {
+    <label>바로 갈 주소 <input name="link" type="url" placeholder="안 적어도 돼요"></label><button class="btn">더하기</button></form><p class="notice">앱테크 앱은 <a class="lk" href="#/apps?tab=rank">앱 모음</a>에서 고르면 그 앱의 퀴즈와 적립 소식도 함께 나와요.</p>`, el => {
     el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { slot = b.dataset.s; el.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
     onSubmit(el.querySelector('form'), async f => { await api('/routine', { body: { name: f.name.value, link: f.link.value, slot } }); closeSheet(); done(); }); });
 }
 async function routineView(root) {
   const r = await api('/routine'); const again = checked => routineView(root).then(() => { if (checked && root.querySelector('[data-all]')) openSheet(`<div class="cheer">${mascot('win', 150)}<h3>오늘 치 다 챙겼어요</h3><p class="lead">${r.streak > 1 ? `${r.streak}일째 이어 가는 중이에요.` : '내일 또 만나요.'}</p></div><div class="sheet-f"><button class="btn" data-close>좋아요</button></div>`); });
   if (!r.apps.length) {
-    root.innerHTML = empty('매일 챙길 것을 정해 보세요', '쓰는 앱을 고르거나 직접 적으면 시간대별로 모아 드려요. 한 달에 얼마쯤 되는지도 알려 드려요.', '<button class="btn ghost" id="ad">직접 적기</button> <a class="btn" href="#/apps?tab=rank">앱 고르기</a>', 'walk') + `<section class="sec"><div class="sec-h"><h2>많이 고르는 앱</h2><a href="#/apps?tab=rank">전체 순위</a></div><div class="card" id="tp"></div></section>`;
+    root.innerHTML = empty('매일 챙길 것을 정해 보세요', '쓰는 앱을 고르거나 직접 적으면 시간대별로 모아 드려요.', '<button class="btn ghost" id="ad">직접 적기</button> <a class="btn" href="#/apps?tab=rank">앱 고르기</a>', 'walk') + `<section class="sec"><div class="sec-h"><h2>종류별로 많이 받은 앱</h2><a href="#/apps?tab=rank">앱 모음</a></div><div class="card" id="tp"></div></section>`;
     root.querySelector('#ad').onclick = () => requireLogin() && addSheet(() => routineView(root));
-    root.querySelector('#tp').innerHTML = (await api('/apps?sort=score')).items.slice(0, 5).map(a => appRow(a)).join(''); return;
+    root.querySelector('#tp').innerHTML = (await api('/apps?start=1')).items.map(a => appRow(a)).join(''); return;
   }
   const n = r.apps.filter(a => a.done).length, all = n === r.apps.length;
   root.innerHTML = `<div class="rt-h" ${all ? 'data-all' : ''}>${mascot(all ? 'win' : 'walk', 118)}<b class="big num">${n}<i>/${r.apps.length}</i></b><p>${all ? '오늘 치 다 챙겼어요' : `${r.apps.length - n}개 남았어요`}${r.streak > 1 ? `, ${r.streak}일째` : ''}</p>
       <ol class="wk" aria-label="최근 7일">${r.days.map(d => `<li class="${d.day === r.today ? 'now' : ''}"><span>${'일월화수목금토'[new Date(d.day).getUTCDay()]}</span><i class="num ${d.n ? 'on' : ''}" aria-label="${d.n}개">${d.n || '·'}</i></li>`).join('')}</ol></div>
     ${SLOT.map(([k, l]) => { const g = r.apps.filter(a => (a.slot || '') === k); return g.length ? `<h2 class="slot">${l}<span class="num">${g.filter(a => a.done).length}/${g.length}</span></h2><div class="card">${g.map(a => routineRow(a, true)).join('')}</div>` : ''; }).join('')}
-    <div class="hm-b" style="margin-top:14px"><button class="btn ghost" id="ad">직접 적기</button><a class="btn ghost" href="#/apps?tab=rank">앱 더하기</a></div>
-    <div class="sec"><div class="sum" style="margin:0"><div><b class="num">${r.minutes}분</b><span>하루에 드는 시간</span></div><div><b class="num">${won(r.monthly)}</b><span>한 달 예상 수익</span></div></div><p class="notice">예상 수익은 운영자 추정과 사용자 인증으로 계산해요. 실제 받은 금액을 앱 화면에서 인증하면 내 장부에 더해져요.</p></div>`;
+    <div class="hm-b" style="margin-top:14px"><button class="btn ghost" id="ad">직접 적기</button><a class="btn ghost" href="#/apps?tab=rank">앱 더하기</a></div>`;
   bindRoutine(root, again); root.querySelector('#ad').onclick = () => addSheet(() => routineView(root));
   root.querySelectorAll('[data-dots]').forEach(b => b.onclick = () => { const a = r.apps.find(x => String(x.id) === b.dataset.dots);
     openSheet(`<h3>${esc(a.name)}</h3><fieldset class="fg"><legend>언제 할까요?</legend><div class="opts">${SLOT.map(([k, l]) => `<button class="opt" data-s="${k}" aria-pressed="${(a.slot || '') === k}">${l}</button>`).join('')}</div></fieldset><button class="btn ghost wide" id="rm">루틴에서 빼기</button>`, el => {
