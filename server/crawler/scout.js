@@ -124,14 +124,14 @@ export async function scout(start, today, { hint = null, gap = 1000, lean = fals
   const take = (html, url, label, s) => {
     if (/login|signin|member\/join/i.test(new URL(url).pathname)) return;
     const b = scoreBoard(html, url, today, s >= 6, homeLinks), rank = (s >= 6 ? Math.max(b.draw, b.n / 2) * 3 : s >= 4 ? b.draw * 2 : b.draw);
-    const ok = s >= 6 ? b.n >= 1 && (b.draw >= 1 || b.n >= 3) : s >= 4 ? b.draw >= 1 : s === 0 ? b.draw >= 1 && /이벤트|퀴즈|경품|추첨|응모|기프티콘/.test(b.sample) : b.draw >= 2;
+    const ok = s >= 6 ? b.n >= 1 && (b.draw >= 1 || b.n >= 3 || b.latest) : s >= 4 ? b.draw >= 1 : s === 0 ? b.draw >= 1 && /이벤트|퀴즈|경품|추첨|응모|기프티콘/.test(b.sample) : b.draw >= 2;
     if (ok && (!best || rank > best.rank)) best = { url, label, n: b.n, draw: b.draw, latest: b.latest, sample: b.sample, form: b.form, rank }; else if (!ok && s >= 6 && !menu && /이벤트|event/i.test(label)) menu = { url, label };
   };
   // 이벤트 게시판 주소를 이미 알면 그 한 쪽만 본다. 이름과 SNS 계정도 그 쪽의 머리말·꼬리말에서 얻는다
   if (hint && looksList(hint)) {
     let h; try { h = await page(hint); } catch (e) { if (e instanceof Later) return { ...out, status: 'later' }; h = {}; } if (denied(new URL(hint).hostname)) return { ...out, status: 'refused' };
     if (h.html) { seen.add(h.url); out.name = clean(h.html.match(/<meta[^>]+og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] || h.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').slice(0, 40) || null; out.home = new URL(h.url).origin + '/'; out.sns = snsLinks(h.html); out.near = neighbors(h.html, h.url); take(h.html, h.url, '이벤트', 6);
-      if (best && (best.draw < 1 || junk(`${out.name || ''} ${start}`, best))) best = null; if (best) { delete best.rank; out.status = 'board'; out.board = best; return out; } }
+      if (best && ((best.draw < 1 && !best.latest) || junk(`${out.name || ''} ${start}`, best))) best = null; if (best) { delete best.rank; out.status = 'board'; out.board = best; return out; } }
     if (lean) return h.html && menu && looksList(h.url) && /[가-힣]/.test(plain(h.html).slice(0, 3000)) && !junk(out.name, { sample: '이벤트', url: hint, label: '' }) ? { ...out, status: 'page', board: { url: h.url, label: '이벤트', n: 0, draw: 0, latest: null, sample: null } } : { ...out, status: h.html ? 'none' : h.why === 'robots' ? 'robots' : 'fail', why: h.why };
     await sleep(gap);
   }

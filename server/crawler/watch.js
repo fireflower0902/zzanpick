@@ -86,7 +86,14 @@ const shape = u => u.pathname.replace(/\d+/g, '#') + '?' + [...u.searchParams].f
 const VAGUE = /^(자세히|더|내용|상세|바로)?\s*(보기|가기|참여(하기)?|신청(하기)?|응모(하기)?)?$|^(view|read|learn|see)?\s*(more|detail|details|go)?$/i;
 function beside(html, from, to, before) {
   const cut = before ? html.slice(Math.max(0, from - 900), from).split(/<\/a>|<li\b|<tr\b|<article\b/i).at(-1) : html.slice(to, to + 900).split(/<a\b|<\/li>|<\/tr>|<\/article>/i)[0];
-  const t = clean(cut.replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]+>/g, ' ')); return t.length >= 6 && t.length <= 300 && /[가-힣]/.test(t) ? t.slice(0, 120) : '';
+  const t = clean(cut.replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]+>/g, ' ')); const say = t.replace(/관리자|운영자|작성(자|일)|등록일|조회수?|이벤트\s*기간|[\d\s.,:~\-\/()]/g, ''); // 글쓴이와 날짜만 있으면 제목이 아니다
+  return say.length >= 4 && t.length >= 6 && t.length <= 300 && /[가-힣]/.test(say) ? t.slice(0, 120) : '';
+}
+/** 지금 보는 게시판에 올라온 글의 주소인지: 게시판 이름 칸이 같고 글 번호가 있다 (그누보드·고도몰·메이크샵·카페24) */
+export function sameBoard(raw, b) {
+  const u = new URL(raw), id = b.searchParams.get('board_no') || b.pathname.match(/^\/board\/[^/]+\/(\d+)\/?$/)?.[1];
+  if (id && new RegExp(`^/article/[^/]+/${id}/\\d+/?$`).test(u.pathname)) return true;
+  return ['bo_table', 'bdId', 'code', 'board_no', 'bbsId'].some(k => b.searchParams.get(k) && b.searchParams.get(k) === u.searchParams.get(k)) && ['wr_id', 'sno', 'num1', 'no', 'nttId'].some(k => /^\d+$/.test(u.searchParams.get(k) || ''));
 }
 export function eventLinks(html, base, { only = false, skip = null, form = null } = {}) {
   const out = new Map(), rest = new Map(); const b = new URL(base); const go = scriptLinks(html, base); // onclick으로만 이동하는 목록
@@ -97,7 +104,7 @@ export function eventLinks(html, base, { only = false, skip = null, form = null 
     if (!href || /^(#|javascript:|mailto:|tel:)/i.test(href)) continue;
     let u; try { u = new URL(norm(new URL(href.replace(/&amp;/g, '&'), b).href)); } catch { continue; }
     if (u.hostname.replace(/^(www|m)\./, '') !== b.hostname.replace(/^(www|m)\./, '') || u.href === norm(base)) continue;
-    const alt = m[2].match(/alt\s*=\s*["']([^"']{4,})["']/i)?.[1] || '';
+    const alt = (m[2].match(/alt\s*=\s*["']([^"']{4,})["']/i)?.[1] || '').replace(/^.*\.(jpe?g|png|gif|webp)$/i, ''); // 파일 이름은 제목이 아니다
     let text = clean(m[2].replace(/<[^>]+>/g, ' ')) || clean(alt);
     if (VAGUE.test(text) && /\d/.test(u.pathname + u.search) && /event|evnt|evt|promotion|view|detail|read/i.test(u.pathname + u.search)) text = beside(html, m.index, m.index + m[0].length, !!text) || text;
     if (text.length < 6 || NOT_PATH.test(u.pathname) || /\$\{|\{\{|\{#|%7B/i.test(text + u.href) || NOT_EVENT.test(text)) continue;
@@ -106,7 +113,7 @@ export function eventLinks(html, base, { only = false, skip = null, form = null 
     if (!(EVENT_WORD.test(text) || /event|promotion/i.test(u.pathname))) { if (only && !skip?.has(u.href) && text.length >= 8 && /\d/.test(u.pathname + u.search)) { const k = shape(u); rest.has(k) || rest.set(k, new Map()); rest.get(k).set(u.href, text.slice(0, 140)); } continue; }
     if (!out.has(u.href)) out.set(u.href, text.slice(0, 140));
   }
-  let used = null; if (only) { const seg = b.pathname.split('/').filter(Boolean)[0], near = [...rest].filter(([k, l]) => form ? k === form : l.size >= 3 && (!seg || k.startsWith('/' + seg.replace(/\d+/g, '#')))).sort((x, y) => y[1].size - x[1].size)[0]; if (near) { used = near[0]; for (const [u, t] of near[1]) if (!out.has(u)) out.set(u, t); } }
+  let used = null; if (only) { const seg = b.pathname.split('/').filter(Boolean)[0], near = [...rest].filter(([k, l]) => form ? k === form : [...l.keys()].every(x => sameBoard(x, b)) ? l.size >= 1 : l.size >= 3 && (!seg || k.startsWith('/' + seg.replace(/\d+/g, '#')))).sort((x, y) => y[1].size - x[1].size)[0]; if (near) { used = near[0]; for (const [u, t] of near[1]) if (!out.has(u)) out.set(u, t); } }
   return Object.assign([...out].map(([url, text]) => ({ url, text })), { form: used });
 }
 
@@ -135,6 +142,7 @@ export function scriptLinks(html, base) {
   return attrs => {
     const c = attrs.match(/(?:javascript:\s*|onclick\s*=\s*["']\s*(?:javascript:)?\s*)(?:return\s+)?([\w$]+)\s*\(([^)]*)\)/i); if (!c) return null;
     const vals = c[2].split(',').map(s => s.trim().replace(/^(&#39;|&quot;|["'])|(&#39;|&quot;|["'])$/g, '')); if (!vals.some(v => /\d/.test(v))) return null;
+    if (/^gd_btn_(board_)?view$/.test(c[1])) return /^\w+$/.test(vals[0]) && /^\d+$/.test(vals[1]) ? `/board/view.php?bdId=${vals[0]}&sno=${vals[1]}` : null; // 고도몰: 함수가 바깥 파일에 있어 정해진 주소를 쓴다
     return plan(c[1])?.(vals) || null;
   };
 }

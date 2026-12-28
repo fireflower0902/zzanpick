@@ -44,7 +44,8 @@ export function saveScout(key, r, today, { src = null, name = null, url = null }
   if (r.status === 'board' && hollow(r.board)) r = r.board.label === '첫 화면' ? { ...r, status: 'none', board: null } : { ...r, status: 'page', board: { ...r.board, n: 0, draw: 0, latest: null, sample: null } };
   put.run('site', key, nm, url || r.home || `https://${key}/`, 'todo', null, 0, src, null);
   const old = db.prepare("SELECT id, status FROM spots WHERE ch = 'site' AND key = ?").get(key), b = r.board, now = new Date().toISOString();
-  if (r.status === 'board' || old.status !== 'board') db.prepare('UPDATE spots SET name = COALESCE(name, ?), status = ?, board = ?, label = ?, n = ?, draw = ?, latest = ?, sample = ?, scouted_at = ?, tries = tries + 1 WHERE id = ?').run(nm, r.status, b?.url || null, b?.label?.slice(0, 30) || null, b?.n ?? null, b?.draw ?? null, b?.latest || null, b?.sample || null, now, old.id);
+  if (old.status === 'page' && ['fail', 'later'].includes(r.status)) db.prepare('UPDATE spots SET scouted_at = ? WHERE id = ?').run(now, old.id); // 메뉴를 확인한 곳은 한 번 안 열렸다고 지우지 않는다
+  else if (r.status === 'board' || old.status !== 'board') db.prepare('UPDATE spots SET name = COALESCE(name, ?), status = ?, board = ?, label = ?, n = ?, draw = ?, latest = ?, sample = ?, scouted_at = ?, tries = tries + 1 WHERE id = ?').run(nm, r.status, b?.url || null, b?.label?.slice(0, 30) || null, b?.n ?? null, b?.draw ?? null, b?.latest || null, b?.sample || null, now, old.id);
   const korean = /[가-힣]/.test(`${nm} ${r.name || ''}`) || /\.kr$/.test(key); // 해외 기관의 계정은 넣지 않는다
   for (const a of r.sns || []) if (korean || a.ch === 'blog' || a.ch === 'kakao') put.run(a.ch, a.key, nm, a.url, 'api', null, 0, 'homepage', key);
   if (r.status === 'refused') db.prepare("UPDATE watch_pages SET active = 0 WHERE spot_id = ? OR spot_id IN (SELECT id FROM spots WHERE key = ? OR key LIKE ?)").run(old.id, root(key), '%.' + root(key));
