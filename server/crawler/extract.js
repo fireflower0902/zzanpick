@@ -12,6 +12,8 @@ const SNS = [
 ];
 const MAX_BYTES = 2_000_000;
 
+/** 불법 도박·유흥·의약품 판매·코인 거래 유도: 사이트 이름·주소·메뉴·글 제목 어디에 있어도 쓰지 않는다 */
+export const FORBID = /꽁\s?머니|첫\s?충(전)?\s*([&·\d]|최대|이벤트|무려)|매\s?충(전)?\s*(\d|이벤트)|릴\s?게임|토토\s*(계좌|솔루션|사이트)|계좌\s*매입|메이저\s*놀이터|안전\s*(공원|놀이터)|(농구|축구|야구|배구)\s*쿼터별|호빠|hobba|룸\s?싸롱|양주\s*\d\s*병|\d+\s*정\s*\+\s*\d+\s*정|비아그라|시알리스|cialstar|비아센스|승부의\s*신|쇼부갓|파일\s*무료\s*쿠폰|노제휴|\bUSDT\b|에어드랍|코인\s*상장|게이트아이오|바이낸스/i;
 export async function extractEvent(rawUrl, now = new Date()) {
   const out = { url: rawUrl, final_url: null, ok: false, notes: [], fields: {}, evidence: {}, candidates: { deadline: [], winners: [] }, conditions: [] };
   let url;
