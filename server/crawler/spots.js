@@ -46,6 +46,7 @@ export function saveScout(key, r, today, { src = null, name = null, url = null }
   const old = db.prepare("SELECT id, status FROM spots WHERE ch = 'site' AND key = ?").get(key), b = r.board, now = new Date().toISOString();
   if (old.status === 'page' && ['fail', 'later'].includes(r.status)) db.prepare('UPDATE spots SET scouted_at = ? WHERE id = ?').run(now, old.id); // 메뉴를 확인한 곳은 한 번 안 열렸다고 지우지 않는다
   else if (r.status === 'board' || old.status !== 'board') db.prepare('UPDATE spots SET name = COALESCE(name, ?), status = ?, board = ?, label = ?, n = ?, draw = ?, latest = ?, sample = ?, scouted_at = ?, tries = tries + 1 WHERE id = ?').run(nm, r.status, b?.url || null, b?.label?.slice(0, 30) || null, b?.n ?? null, b?.draw ?? null, b?.latest || null, b?.sample || null, now, old.id);
+  else db.prepare('UPDATE spots SET scouted_at = ? WHERE id = ?').run(now, old.id); // 알던 게시판을 이번에 못 찾았으면 그대로 두고 다음에 다시 본다
   const korean = /[가-힣]/.test(`${nm} ${r.name || ''}`) || /\.kr$/.test(key); // 해외 기관의 계정은 넣지 않는다
   for (const a of r.sns || []) if (korean || a.ch === 'blog' || a.ch === 'kakao') put.run(a.ch, a.key, nm, a.url, 'api', null, 0, 'homepage', key);
   if (r.status === 'refused') db.prepare("UPDATE watch_pages SET active = 0 WHERE spot_id = ? OR spot_id IN (SELECT id FROM spots WHERE key = ? OR key LIKE ?)").run(old.id, root(key), '%.' + root(key));
@@ -96,12 +97,14 @@ export async function traceOne() {
 }
 
 let busy = false;
-/** 30분마다: 새 이벤트에서 배우고, 정찰하지 않은 곳을 몇십 곳씩 살핀다 */
+/** 15분마다: 새 이벤트에서 배우고, 정찰하지 않은 곳을 살핀다. 메뉴만 있는 곳은 이레, 글이 오래 끊긴 게시판은 3주마다 되살아났는지 보고, 계속 읽히지 않는 게시판은 주소가 바뀌었는지 다시 찾는다 */
 export async function growMap(today, { limit = 200 } = {}) {
   if (busy) return { skipped: true }; busy = true; let boards = 0, n = 0;
   try {
     const learned = await learnEvents();
-    const q = db.prepare(`SELECT key, url, hint, name FROM spots WHERE ch = 'site' AND (status = 'todo' OR (status = 'fail' AND tries < 3 AND scouted_at < ?)  OR (status = 'none' AND seen > 0 AND scouted_at < ?) OR (status = 'page' AND scouted_at < ?)) ORDER BY status = 'todo' DESC, hint IS NULL, seen DESC, id`).all(new Date(Date.now() - 3 * 86400_000).toISOString(), new Date(Date.now() - 30 * 86400_000).toISOString(), new Date(Date.now() - 7 * 86400_000).toISOString()).filter((go => s => !/\.go\.kr$/.test(s.key) || go++ < 25)(0)).slice(0, limit); // 정부·지자체는 한 번에 25곳까지만
+    const q = db.prepare(`SELECT key, url, hint, name FROM spots WHERE ch = 'site' AND (status = 'todo' OR (status = 'fail' AND tries < 3 AND scouted_at < ?)  OR (status = 'none' AND seen > 0 AND scouted_at < ?) OR (status = 'page' AND scouted_at < ?)
+      OR (status = 'board' AND scouted_at < ? AND NOT EXISTS (SELECT 1 FROM watch_pages w WHERE w.spot_id = spots.id AND w.active = 1))
+      OR (status = 'board' AND scouted_at < ? AND EXISTS (SELECT 1 FROM watch_pages w WHERE w.spot_id = spots.id AND w.active = 1 AND w.last_error IS NOT NULL AND w.quiet >= 3))) ORDER BY status = 'todo' DESC, hint IS NULL, seen DESC, id`).all(new Date(Date.now() - 3 * 86400_000).toISOString(), new Date(Date.now() - 30 * 86400_000).toISOString(), new Date(Date.now() - 7 * 86400_000).toISOString(), new Date(Date.now() - 21 * 86400_000).toISOString(), new Date(Date.now() - 5 * 86400_000).toISOString()).filter((go => s => !/\.go\.kr$/.test(s.key) || go++ < 25)(0)).slice(0, limit); // 정부·지자체는 한 번에 25곳까지만
     await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) { const s = q.shift(); let r; if (db.prepare("SELECT 1 FROM spots WHERE status = 'refused' AND scouted_at > ? AND (key = ? OR key LIKE ?) LIMIT 1").get(new Date(Date.now() - 30 * 86400_000).toISOString(), root(s.key), '%.' + root(s.key))) continue; try { r = await scout(s.url, today, { hint: s.hint }); } catch (e) { r = { status: 'fail', sns: [] }; } if (r.status === 'later') continue; saveScout(s.key, r, today, { name: s.name }); n++; if (r.status === 'board') { boards++; for (const h of (r.near || []).slice(0, 20)) learn(`https://${h}/`, { src: 'near', seen: 0 }); } await sleep(300); } }));
     return { learned, scouted: n, boards };
   } finally { busy = false; }
