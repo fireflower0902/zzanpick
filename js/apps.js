@@ -4,6 +4,7 @@ import { dealRow } from './rows.js';
 import { appIcon, catIcon, osIcon, payTag, starIcon } from './app-icons.js';
 import { mascot } from './char.js';
 import { ic, rewardKind } from './ui-icons.js';
+import { SLOT, routinesList, shareSheet } from './routines.js';
 
 // ── 화면: 앱 모음 ───────────────────────────
 const USAGE = { using: '사용 중', quit: '써봤어요', want: '관심 있어요' };
@@ -183,14 +184,13 @@ function earningSheet(a, mine, done) {
 
 // ── 앱테크 첫 화면: 내 루틴 · 오늘의 퀴즈·적립 · 앱 모음 ──
 export async function viewApps(q) {
-  const tab = q.get('tab') === 'quiz' ? 'quiz' : q.get('tab') === 'rank' || ['sort', 'group', 'os', 'pay'].some(k => q.has(k)) ? 'rank' : 'routine';
-  $view.innerHTML = `${pageTabs('앱테크', [['#/apps', '내 루틴', tab === 'routine'], ['#/apps?tab=quiz', '퀴즈·적립', tab === 'quiz'], ['#/apps?tab=rank', '앱 모음', tab === 'rank']])}<div id="ar">${skeleton(5)}</div>`;
+  const tab = ['quiz', 'share'].includes(q.get('tab')) ? q.get('tab') : q.get('tab') === 'rank' || ['sort', 'group', 'os', 'pay'].some(k => q.has(k)) ? 'rank' : 'routine';
+  $view.innerHTML = `${pageTabs('앱테크', [['#/apps', '내 루틴', tab === 'routine'], ['#/apps?tab=quiz', '퀴즈·적립', tab === 'quiz'], ['#/apps?tab=rank', '앱 모음', tab === 'rank'], ['#/apps?tab=share', '루틴 구경', tab === 'share']])}<div id="ar">${skeleton(5)}</div>`;
   const root = $view.querySelector('#ar');
-  return tab === 'rank' ? rankView(q, root) : tab === 'quiz' ? quizView(q, root) : routineView(root);
+  return tab === 'rank' ? rankView(q, root) : tab === 'share' ? routinesList(root, q.get('show') || '', k => setQuery('#/apps', { tab: 'share', show: k })) : tab === 'quiz' ? quizView(q, root) : routineView(root);
 }
-const SLOT = [['am', '아침에'], ['noon', '점심에'], ['pm', '자기 전에'], ['', '아무 때나']];
 /** 루틴 체크 한 줄: 홈과 앱테크 화면이 같이 쓴다 */
-export const routineRow = (a, dots = false) => `<div class="row routine"><label class="check"><input type="checkbox" data-rt="${a.id}" ${a.done ? 'checked' : ''} aria-label="${esc(a.name)} 했어요"><span></span></label>${a.cat ? appIcon(a, 40) : ''}
+export const routineRow = (a, dots = false) => `<div class="row routine"><label class="check"><input type="checkbox" data-rt="${a.id}" ${a.done ? 'checked' : ''} aria-label="${esc(a.name)} 했어요"><span></span></label>${a.cat ? appIcon(a, 40) : ic('routine', 40)}
     <div class="main">${a.own ? (a.link ? `<a class="t" href="${safeUrl(a.link)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : `<span class="t">${esc(a.name)}</span>`) : `<a class="t" href="#/apps/${a.id}">${esc(a.name)}</a><div class="m"><span>${esc(a.group)}</span></div>`}
     ${a.rewards.map(x => `<a class="routine-link" href="${safeUrl(x.link)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join('')}</div>${dots ? `<button class="dots" data-dots="${a.id}" aria-label="${esc(a.name)} 바꾸기">···</button>` : ''}</div>`;
 export function bindRoutine(root, reload) {
@@ -206,7 +206,7 @@ function addSheet(done) {
 async function routineView(root) {
   const r = await api('/routine'); const again = checked => routineView(root).then(() => { if (checked && root.querySelector('[data-all]')) openSheet(`<div class="cheer">${mascot('win', 150)}<h3>오늘 치 다 챙겼어요</h3><p class="lead">${r.streak > 1 ? `${r.streak}일째 이어 가는 중이에요.` : '내일 또 만나요.'}</p></div><div class="sheet-f"><button class="btn" data-close>좋아요</button></div>`); });
   if (!r.apps.length) {
-    root.innerHTML = empty('매일 챙길 것을 정해 보세요', '쓰는 앱을 고르거나 직접 적으면 시간대별로 모아 드려요.', '<button class="btn ghost" id="ad">직접 적기</button> <a class="btn" href="#/apps?tab=rank">앱 고르기</a>', 'walk') + `<section class="sec"><div class="sec-h"><h2>종류별로 많이 받은 앱</h2><a href="#/apps?tab=rank">앱 모음</a></div><div class="card" id="tp"></div></section>`;
+    root.innerHTML = empty('매일 챙길 것을 정해 보세요', '쓰는 앱을 고르거나 직접 적으면 시간대별로 모아 드려요.', '<button class="btn ghost" id="ad">직접 적기</button> <a class="btn" href="#/apps?tab=rank">앱 고르기</a>', 'walk') + `<a class="see" href="#/apps?tab=share">${ic('hands', 38)}<span><b>다른 사람 루틴 보기</b><small>마음에 들면 저장하거나 내 루틴에 담아요</small></span><i aria-hidden="true">›</i></a><section class="sec"><div class="sec-h"><h2>종류별로 많이 받은 앱</h2><a href="#/apps?tab=rank">앱 모음</a></div><div class="card" id="tp"></div></section>`;
     root.querySelector('#ad').onclick = () => requireLogin() && addSheet(() => routineView(root));
     root.querySelector('#tp').innerHTML = (await api('/apps?start=1')).items.map(a => appRow(a)).join(''); return;
   }
@@ -214,7 +214,7 @@ async function routineView(root) {
   root.innerHTML = `<div class="rt-h" ${all ? 'data-all' : ''}>${mascot(all ? 'win' : 'walk', 118)}<b class="big num">${n}<i>/${r.apps.length}</i></b><p>${all ? '오늘 치 다 챙겼어요' : `${r.apps.length - n}개 남았어요`}${r.streak > 1 ? `, ${r.streak}일째` : ''}</p>
       <ol class="wk" aria-label="최근 7일">${r.days.map(d => `<li class="${d.day === r.today ? 'now' : ''}"><span>${'일월화수목금토'[new Date(d.day).getUTCDay()]}</span><i class="num ${d.n ? 'on' : ''}" aria-label="${d.n}개">${d.n || '·'}</i></li>`).join('')}</ol></div>
     ${SLOT.map(([k, l]) => { const g = r.apps.filter(a => (a.slot || '') === k); return g.length ? `<h2 class="slot">${l}<span class="num">${g.filter(a => a.done).length}/${g.length}</span></h2><div class="card">${g.map(a => routineRow(a, true)).join('')}</div>` : ''; }).join('')}
-    <div class="hm-b" style="margin-top:14px"><button class="btn ghost" id="ad">직접 적기</button><a class="btn ghost" href="#/apps?tab=rank">앱 더하기</a></div>`;
+    <div class="hm-b" style="margin-top:14px"><button class="btn ghost" id="ad">직접 적기</button><a class="btn ghost" href="#/apps?tab=rank">앱 더하기</a></div><button class="btn wide" id="sh" style="margin-top:8px">내 루틴 공유하기</button><a class="see" href="#/apps?tab=share">${ic('hands', 38)}<span><b>다른 사람 루틴 보기</b><small>마음에 들면 저장하거나 내 루틴에 담아요</small></span><i aria-hidden="true">›</i></a>`; root.querySelector('#sh').onclick = act(shareSheet);
   bindRoutine(root, again); root.querySelector('#ad').onclick = () => addSheet(() => routineView(root));
   root.querySelectorAll('[data-dots]').forEach(b => b.onclick = () => { const a = r.apps.find(x => String(x.id) === b.dataset.dots);
     openSheet(`<h3>${esc(a.name)}</h3><fieldset class="fg"><legend>언제 할까요?</legend><div class="opts">${SLOT.map(([k, l]) => `<button class="opt" data-s="${k}" aria-pressed="${(a.slot || '') === k}">${l}</button>`).join('')}</div></fieldset><button class="btn ghost wide" id="rm">루틴에서 빼기</button>`, el => {

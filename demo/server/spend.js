@@ -133,7 +133,7 @@ export function registerSpend({ route, need, currentUser, requireUser, addPoints
     talk: db.prepare('SELECT c.body, u.nickname FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.hidden = 0 ORDER BY c.id DESC LIMIT 2').all(p.id).reverse() });
   route('GET', '/api/sori', ({ req, query }) => {
     const u = currentUser(req), lim = Math.min(40, +query.limit || 30); const w = ['p.hidden = 0'], a = { $l: lim + 1, $o: Math.max(0, +query.offset || 0) };
-    if (query.tab === 'open') w.push(`p.board = 'ask' AND p.result IS NULL`); else if (['ask', 'log', 'tip', 'share', 'qna', 'free', 'proof'].includes(query.tab)) { w.push('p.board = $b'); a.$b = query.tab; }
+    if (query.tab === 'open') w.push(`p.board = 'ask' AND p.result IS NULL`); else if (['ask', 'log', 'routine', 'tip', 'share', 'qna', 'free', 'proof'].includes(query.tab)) { w.push('p.board = $b'); a.$b = query.tab; }
     if (query.mine === '1' && u) { w.push('p.user_id = $u'); a.$u = u.id; }
     if (u && query.tab === 'open') a.$me = u.id;
     const rows = prep(`SELECT p.*, u.nickname, u.mascot AS who FROM posts p JOIN users u ON u.id = p.user_id WHERE ${w.join(' AND ')} ORDER BY ${u && query.tab === 'open' ? 'p.user_id = $me, ' : ''}p.created_at DESC, p.id DESC LIMIT $l OFFSET $o`).all(a);

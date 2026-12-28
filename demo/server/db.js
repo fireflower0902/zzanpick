@@ -300,6 +300,10 @@ CREATE TABLE IF NOT EXISTS place_checks (place_id INTEGER NOT NULL REFERENCES pl
 CREATE TABLE IF NOT EXISTS place_notes (id INTEGER PRIMARY KEY, place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS routine_items (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, slot TEXT, link TEXT);
 CREATE TABLE IF NOT EXISTS routine_item_checks (item_id INTEGER NOT NULL REFERENCES routine_items(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (item_id, day));
+-- 공유한 루틴: 올릴 때의 모습 그대로 남긴다 (글은 posts, board = 'routine'). app_id 가 없으면 직접 적은 할 일
+CREATE TABLE IF NOT EXISTS post_routines (post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, ord INTEGER NOT NULL, app_id TEXT REFERENCES apps(id), name TEXT NOT NULL, slot TEXT, PRIMARY KEY (post_id, ord));
+CREATE TABLE IF NOT EXISTS routine_saves (user_id INTEGER NOT NULL REFERENCES users(id), post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (user_id, post_id));
+CREATE INDEX IF NOT EXISTS idx_routine_saves_post ON routine_saves(post_id);
 -- 2026-12-24 4차: 고정비 · 챙길 것 · 가게 특징 · 퀴즈 했어요
 CREATE TABLE IF NOT EXISTS fixed_costs (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, amount INTEGER NOT NULL, pay_day INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS cares (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL, day TEXT NOT NULL, before TEXT NOT NULL DEFAULT '0', done_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));

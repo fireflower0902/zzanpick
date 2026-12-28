@@ -18,7 +18,7 @@ const { runOpenList } = await import('./crawler/openlist.js');
 const { runAuto, recheckAuto, sweep } = await import('./auto.js');
 const { registerAdmin, startAdmin, movedAdmin } = await import('./admin.js');
 const { registerEvents } = await import('./events.js');
-const { registerSpend } = await import('./spend.js');
+const { registerSpend } = await import('./spend.js'), { registerRoutines } = await import('./routines.js');
 const { registerZone } = await import('./zone.js');
 const { registerLife } = await import('./life.js');
 const { registerAccount } = await import('./account.js');
@@ -456,7 +456,7 @@ route('GET', '/api/ranking/users', () => ({
 // ── 관리 ───────────────────────────────────────────
 const ctx = { route, need, currentUser, requireUser, addPoints, POINTS, str, today, runCrawl, push, onNotice, preview, metaOf };
 registerAccount(ctx); registerLife(ctx); registerRewards(ctx);
-registerSpend(ctx);
+registerSpend(ctx); registerRoutines({ ...ctx, POINTS });
 ctx.zone = registerZone(ctx);
 registerAdmin(ctx);
 

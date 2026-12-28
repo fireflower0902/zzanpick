@@ -20,3 +20,5 @@ export const CHEAP = 5000;
 export const tag = (n, cls = '') => `<b class="tag-p ${cls} ${n != null && n <= CHEAP && cls !== 'plain' ? 'cp' : ''}">${n == null ? '값 모름' : `${n.toLocaleString('ko-KR')}<i>원</i>`}</b>`;
 /** 메뉴 아이콘: 아래 메뉴와 같은 그림을 홈의 구획 제목에도 쓴다 */
 export const tabIcon = k => document.querySelector(`.tabbar a[data-tab=${k}] svg`)?.outerHTML || '';
+/** 책갈피: 응모 담기와 루틴 저장 */
+export const BM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.200 3.200h9.600a1.400 1.400 0 0 1 1.400 1.400v15.200c0 .8-.9 1.200-1.500.8L12 17.300l-4.700 3.300c-.6.400-1.500 0-1.500-.8V4.600a1.400 1.400 0 0 1 1.400-1.400z"/></svg>';
