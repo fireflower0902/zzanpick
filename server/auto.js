@@ -2,7 +2,7 @@
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
 import { extractEvent, findDates, clean, coreTitle } from './crawler/extract.js';
-import { COLLECTOR } from './crawler/scout.js';
+import { COLLECTOR, TELLER } from './crawler/scout.js';
 import { likeness } from './events.js';
 
 const plus = (d, n) => new Date(Date.parse(d) + n * 86400_000).toISOString().slice(0, 10);
@@ -88,7 +88,7 @@ export function judge(e, r, today) {
   const text = r.text, lines = text.split('\n').map(s => s.trim()).filter(s => s.length >= 4), real = lines.filter(l => !MENU.test(l)), page = r.fields.title || '', host = new URL(r.final_url).hostname;
   const whole = tidy(coreTitle(e.title, text)) || tidy(page), title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
-  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
+  if (NEWS.test(text) || /news|ilbo|times|press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (TELLER.test(page) || TELLER.test(e.host || '') || TELLER.test(r.fields.host || '')) return no('주최 측 주소가 아님'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
   if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
   if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
   if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음'); if (/(대상|최우수상?|우수상|장려상|총?\s*상금)\s*\d[\d,]*\s*(만|천|백|원)/.test(title)) return no('공모전');
