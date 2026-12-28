@@ -5,6 +5,7 @@ import { tag } from './icons.js';
 import { postRow, BOARD } from './rows.js';
 import { writeSheet } from './more.js';
 import { fixedView } from './life.js';
+import { routinesList } from './routines.js';
 import { spendIcon } from './spend-icons.js';
 import { guessCat, readSpend } from './spend-text.js';
 import { ic, ig } from './ui-icons.js';
@@ -177,10 +178,11 @@ export function askSheet(done) {
     <label>왜 사고 싶어요? <textarea name="body" maxlength="200" required placeholder="예: 집에 세 개 있는데 이 색은 없어요"></textarea></label><button class="btn">물어보기</button></form>`, el => { const f = el.querySelector('form'); f.price.oninput = () => { const n = +f.price.value.replace(/\D/g, ''); f.price.value = n ? n.toLocaleString() : ''; };
     onSubmit(f, async () => { await api('/sori', { body: { type: 'ask', title: f.title.value, price: +f.price.value.replace(/\D/g, ''), body: f.body.value } }); closeSheet(); toast('올렸어요'); done(); }); });
 }
-const TAB = [['ask', '사도 돼요?'], ['log', '무지출 인증'], ['tip', BOARD.tip], ['proof', BOARD.proof], ['share', BOARD.share], ['qna', BOARD.qna], ['free', BOARD.free]];
+const TAB = [['ask', '사도 돼요?'], ['log', '무지출 인증'], ['routine', BOARD.routine], ['tip', BOARD.tip], ['proof', BOARD.proof], ['share', BOARD.share], ['qna', BOARD.qna], ['free', BOARD.free]];
 async function soriView(q) {
   const t = TAB.some(x => x[0] === (q.get('t') || q.get('board'))) ? q.get('t') || q.get('board') : 'ask', talk = ['ask', 'log'].includes(t);
-  $view.innerHTML = `${spendTabs('sori')}<nav class="chips" aria-label="짠소리 게시판">${TAB.map(([k, l]) => `<a class="chip ${k === t ? 'on' : ''}" href="#/spend/sori?t=${k}" ${k === t ? 'aria-current="page"' : ''}>${ig({ ask: 'quiz', log: 'nospend', tip: 'tip', proof: 'won', share: 'hands', qna: 'phrase', free: 'chat' }[k])}${l}</a>`).join('')}</nav><div id="list">${skeleton(4)}</div><button class="fab" id="wr">${t === 'ask' ? '나도 물어보기' : t === 'log' ? '오늘 기록 인증' : '글쓰기'}</button>`;
+  $view.innerHTML = `${spendTabs('sori')}<nav class="chips" aria-label="짠소리 게시판">${TAB.map(([k, l]) => `<a class="chip ${k === t ? 'on' : ''}" href="#/spend/sori?t=${k}" ${k === t ? 'aria-current="page"' : ''}>${ig({ ask: 'quiz', log: 'nospend', routine: 'routine', tip: 'tip', proof: 'won', share: 'hands', qna: 'phrase', free: 'chat' }[k])}${l}</a>`).join('')}</nav><div id="list">${skeleton(4)}</div><button class="fab" id="wr">${t === 'ask' ? '나도 물어보기' : t === 'log' ? '오늘 기록 인증' : '글쓰기'}</button>`;
+  if (t === 'routine') { $view.querySelector('#wr').remove(); return routinesList($view.querySelector('#list'), q.get('show') || '', k => setQuery('#/spend/sori', { t, show: k })); }
   const list = $view.querySelector('#list'); const load = async () => { const d = await api('/sori?tab=' + t); if (!list.isConnected) return;
     list.innerHTML = d.items.length ? `<div class="card">${d.items.map(p => talk ? askCard(p) : postRow(p)).join('')}</div>` : t === 'ask' ? empty('살까 말까 고민되는 것이 있나요?', '물건과 값을 올리면 참으라고, 또는 사도 된다고 투표해 줘요.', '', 'nag') : t === 'log' ? empty('첫 인증을 올려 보세요', '무지출이나 저지출로 보낸 하루를 자랑하는 곳이에요.', '', 'zero') : empty('아직 글이 없어요', '첫 글을 남겨 보세요.', '', 'go');
     bindSori(list, load); };

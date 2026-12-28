@@ -79,7 +79,7 @@ server/
     crawl.js, run.js 수집 실행기
 demo/                휴대폰 시험판: 서버 코드를 브라우저 안에서 돌리는 대체 모듈(shim)과 SQLite(wasm)
 public/              모바일 SPA (index.html, styles.css, PWA manifest)
-  js/                main(라우터) core(공통) home events box apps spend zone more rows char(짠이·솔이) icons app-icons ui-icons
+  js/                main(라우터) core(공통) home events box apps spend zone more rows char(짠이·솔이) icons app-icons ui-icons routines
   vendor/            MapLibre GL 5.6.0 (짠내존에서만 불러옴)
 admin/               운영자 화면 (고객 서버에서는 열리지 않음). design/ 은 예전 시안
 ```

@@ -1,6 +1,6 @@
 // 이벤트: 찾기 · 상세 · 응모 · 제보
 import { $view, state, api, esc, safeUrl, won, md, dday, ago, toast, openSheet, closeSheet, onSubmit, act, requireLogin, reportSheet, skeleton, empty, store, setQuery, todayKST, loadMe, diffDays, pageTabs, buzz } from './core.js';
-import { prizeIcon } from './icons.js';
+import { BM, prizeIcon } from './icons.js';
 import { mascot } from './char.js';
 import { calSheet } from './cal.js';
 import { ig, prizeTile, taskIcon } from './ui-icons.js';
@@ -9,7 +9,6 @@ let META; export const meta = async () => META ||= await api('/events/meta');
 const labelOf = (list, k) => list.find(x => x.key === k)?.label || k;
 export const secText = s => s == null ? null : s < 60 ? `${s}초` : `${Math.round(s / 60)}분`;
 export const STAGE = { todo: '관심', waiting: '응모함', check: '결과 확인', won: '당첨', done: '낙첨', missed: '놓침' };
-const BM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.200 3.200h9.600a1.400 1.400 0 0 1 1.400 1.400v15.200c0 .8-.9 1.200-1.500.8L12 17.300l-4.700 3.300c-.6.400-1.500 0-1.500-.8V4.600a1.400 1.400 0 0 1 1.400-1.400z"/></svg>';
 
 export function eventRow(e, today, { pick = false, picked = false, when = 'deadline' } = {}) {
   const dd = when === 'announce' && e.announce_date ? { label: `발표 ${md(e.announce_date)}`, cls: e.announce_date <= today ? 'soon' : '' } : dday(e.deadline, today);

@@ -1,7 +1,7 @@
 // 핫딜·적립·글 한 줄
 import { esc, safeUrl, won, ago } from './core.js';
 import { ic, DEALCAT, rewardKind } from './ui-icons.js';
-export const BOARD = { free: '자유', proof: '수익·당첨 인증', share: '나눔', tip: '꿀팁', qna: '질문' };
+export const BOARD = { free: '자유', proof: '수익·당첨 인증', share: '나눔', tip: '꿀팁', qna: '질문', routine: '앱테크 루틴' };
 export const dealRow = d => `
   <a class="row" href="${safeUrl(d.link)}" target="_blank" rel="noopener">${ic(d.kind === 'deal' ? DEALCAT[d.category] || 'bag' : rewardKind(d.title), 42)}
     <div class="main">
