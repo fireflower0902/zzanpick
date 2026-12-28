@@ -1,6 +1,5 @@
 // 짠픽 — 해시 라우팅 SPA (의존성 없음)
 import { $view, nav, loadMe, closeSheet, empty, applyDisplay, requireLogin } from './core.js';
-import { mascotFace } from './char.js';
 import { viewEvents, viewEvent, reportEventSheet } from './events.js';
 import { viewApps, viewAppDetail } from './apps.js';
 import { viewBox } from './box.js';
@@ -33,7 +32,6 @@ window.addEventListener('hashchange', async () => {
 });
 history.scrollRestoration = 'manual';
 applyDisplay();
-document.getElementById('bf').innerHTML = mascotFace('happy', 27);
 await loadMe();
 const sh = new URLSearchParams(location.search); const shared = `${sh.get('share_url') || ''} ${sh.get('share_text') || ''}`.trim();
 if (shared) history.replaceState(null, '', location.pathname + '#/events');

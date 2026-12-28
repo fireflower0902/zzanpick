@@ -213,6 +213,7 @@ function addColumn(table, col, def) {
 }
 // 이벤트 원본 확인 흐름 (docs/ADMIN.md)
 const addedReview = addColumn('events', 'review', "TEXT NOT NULL DEFAULT 'pending'"); // pending | approved | rejected
+addColumn('users', 'mascot', 'TEXT');            // 가입할 때 고른 캐릭터: m 짠이 · f 솔이 (비어 있으면 짠이)
 addColumn('events', 'found_link', 'TEXT');      // 처음 발견한 곳 (커뮤니티 글·제보 링크). link 는 게시 후 원본 URL
 addColumn('events', 'found_urls', 'TEXT');      // 커뮤니티 글 요약 안에 있던 외부 링크 (JSON 배열) — 원본 후보
 addColumn('events', 'views', 'INTEGER NOT NULL DEFAULT 0');
@@ -325,14 +326,14 @@ CREATE TABLE IF NOT EXISTS report_done (target_type TEXT NOT NULL, target_id INT
 addColumn('spend_logs', 'place_id', 'INTEGER');  // 짠내존에서 먹고 적은 기록
 addColumn('spend_logs', 'saved', 'INTEGER');     // 그 지역 평균 외식비보다 덜 낸 돈
 
-for (const [c, d] of [['alias', 'TEXT'], ['android', 'TEXT'], ['ios', 'TEXT'], ['global', 'INTEGER'], ['g_rating', 'REAL'], ['g_count', 'INTEGER'], ['g_dl', 'TEXT'], ['g_dl_n', 'INTEGER'], ['g_miss', 'INTEGER NOT NULL DEFAULT 0'], ['i_rating', 'REAL'], ['i_count', 'INTEGER'], ['i_miss', 'INTEGER NOT NULL DEFAULT 0'], ['store_at', 'TEXT'], ['off_at', 'TEXT']]) addColumn('apps', c, d); // 앱스토어·구글플레이에서 읽은 값
+for (const [c, d] of [['alias', 'TEXT'], ['android', 'TEXT'], ['ios', 'TEXT'], ['global', 'INTEGER'], ['g_rating', 'REAL'], ['g_count', 'INTEGER'], ['g_dl', 'TEXT'], ['g_dl_n', 'INTEGER'], ['g_miss', 'INTEGER NOT NULL DEFAULT 0'], ['i_rating', 'REAL'], ['i_count', 'INTEGER'], ['i_miss', 'INTEGER NOT NULL DEFAULT 0'], ['icon', 'TEXT'], ['store_at', 'TEXT'], ['off_at', 'TEXT']]) addColumn('apps', c, d); // 앱스토어·구글플레이에서 읽은 값
 
 // ── 시드 ────────────────────────────────────────────
 const upsertApp = db.prepare(`INSERT INTO apps (id, name, category, monthly_min, monthly_max, daily_minutes, payout, withdraw, trust, summary, tip, caution, link, updated_at, alias, android, ios, global)
   VALUES ($id, $name, $cats, 0, 0, 0, $pay, $withdraw, 3, $summary, $tip, $caution, $link, $at, $alias, $android, $ios, $global)
   ON CONFLICT(id) DO UPDATE SET name = excluded.name, category = excluded.category, monthly_min = 0, monthly_max = 0, daily_minutes = 0, payout = excluded.payout, withdraw = excluded.withdraw, summary = excluded.summary, tip = excluded.tip,
     caution = excluded.caution, link = excluded.link, updated_at = excluded.updated_at, alias = excluded.alias, android = excluded.android, ios = excluded.ios, global = excluded.global, off_at = NULL`);
-const STORE = JSON.parse(readFileSync(new URL('./seed/app-stores.json', import.meta.url), 'utf8')), setStore = db.prepare(`UPDATE apps SET g_rating = $g_rating, g_count = $g_count, g_dl = $g_dl, g_dl_n = $g_dl_n, i_rating = $i_rating, i_count = $i_count, store_at = $at WHERE id = $id AND (store_at IS NULL OR store_at < $at)`);
+const STORE = JSON.parse(readFileSync(new URL('./seed/app-stores.json', import.meta.url), 'utf8')), setStore = db.prepare(`UPDATE apps SET g_rating = $g_rating, g_count = $g_count, g_dl = $g_dl, g_dl_n = $g_dl_n, i_rating = $i_rating, i_count = $i_count, icon = $icon, store_at = $at WHERE id = $id AND (store_at IS NULL OR store_at < $at OR icon IS NULL)`);
 for (const a of APPS) upsertApp.run({ tip: null, caution: null, link: null, alias: null, android: null, ios: null, global: 0, withdraw: '', at: APPS_AT, ...a, cats: a.cats.join(','), pay: a.pay.join(',') });
 for (const [id, s] of Object.entries(STORE)) setStore.run({ g_rating: null, g_count: null, g_dl: null, g_dl_n: null, i_rating: null, i_count: null, ...s, id });
 { const ids = new Set(APPS.map(a => a.id)); for (const { id } of db.prepare('SELECT id FROM apps WHERE off_at IS NULL').all()) if (!ids.has(id)) db.prepare(`UPDATE apps SET off_at = datetime('now') WHERE id = ?`).run(id); } // 목록에서 뺀 앱은 지우지 않고 가린다 (남긴 평가가 있을 수 있다)

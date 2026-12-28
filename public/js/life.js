@@ -1,6 +1,7 @@
 // 챙길 것(직접 만드는 알림) · 고정비 · 응모함 달력
 import { $view, state, api, esc, won, md, toast, openSheet, closeSheet, onSubmit, act, skeleton, empty, needLogin, diffDays, todayKST } from './core.js';
 import { calSheet } from './cal.js';
+import { ic } from './ui-icons.js';
 const plus = n => new Date(Date.parse(todayKST()) + n * 864e5).toISOString().slice(0, 10);
 export const left = (d, t) => { const n = diffDays(d, t); return n < 0 ? `${-n}일 지남` : n === 0 ? '오늘' : n === 1 ? '내일' : `${n}일 뒤`; };
 const KIND = { care: '챙길 것', fixed: '고정비', claim: '경품 받는 기한', use: '쓰는 기한', deadline: '마감', announce: '발표' };
@@ -42,7 +43,7 @@ export async function fixedView(tabs) {
   $view.innerHTML = tabs + skeleton(3); if (!state.token) { $view.innerHTML = tabs; return needLogin('구독료, 통신비, 월세처럼 달마다 나가는 돈을 한곳에 모아 볼 수 있어요.'); }
   const d = await api('/fixed'), again = () => fixedView(tabs);
   $view.innerHTML = `${tabs}${d.items.length ? `<p class="dim" style="margin:0">달마다 나가는 돈</p><p class="mtot num">${won(d.total)}</p><p class="dim" style="margin:2px 0 12px">한 해로 치면 ${won(d.total * 12)}이에요.</p>
-      <div class="card">${d.items.map(f => `<button class="mn" data-f="${f.id}"><span>${esc(f.name)}<br><small>매달 ${f.pay_day}일 · ${f.left === 0 ? '<b class="hot">오늘</b>' : f.left === 1 ? '<b class="hot">내일</b>' : `${f.left}일 뒤`}</small></span><b class="num">${won(f.amount)}</b></button>`).join('')}</div>`
+      <div class="card">${d.items.map(f => `<button class="mn" data-f="${f.id}">${ic(/휴대폰|통신|요금/.test(f.name) ? 'tel' : /영상|넷플|티빙|유튜브/.test(f.name) ? 'live' : /멤버십|쇼핑/.test(f.name) ? 'bag' : /보험/.test(f.name) ? 'about' : /월세|관리비|전세/.test(f.name) ? 'key' : 'fixed', 38)}<span>${esc(f.name)}<br><small>매달 ${f.pay_day}일 · ${f.left === 0 ? '<b class="hot">오늘</b>' : f.left === 1 ? '<b class="hot">내일</b>' : `${f.left}일 뒤`}</small></span><b class="num">${won(f.amount)}</b></button>`).join('')}</div>`
     : empty('달마다 나가는 돈부터 모아 보세요', '안 쓰는 구독 하나만 끊어도 앱테크 한 달 치보다 클 때가 많아요.', '', 'zero')}
     <button class="btn wide" id="add">고정비 더하기</button><p class="notice">나가기 하루 전에 알림함과 홈에서 알려 드려요. 날마다 적는 돈과 따로 세니까 0원 날에는 영향이 없어요.</p>`;
   $view.querySelector('#add').onclick = () => fixedSheet(null, again); $view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => fixedSheet(d.items.find(f => f.id === +b.dataset.f), again));

@@ -38,13 +38,14 @@ const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : n
 const round1 = v => (v == null ? null : Math.round(v * 10) / 10);
 const pull = (v, n, base, m) => (n ? (n * v + m * base) / (n + m) : 0); // 평가가 적으면 base 쪽으로 당긴다
 
-/** 앱 한 개에 붙일 스토어 숫자. os 를 고르면 그 스토어 숫자만 쓴다 */
+/** 앱 한 개에 붙일 스토어 숫자. 휴대폰을 하나만 고르면 그 스토어 숫자만 쓴다 */
 function storeOf(a, os) {
-  const g = a.android && os !== 'ios', i = a.ios && os !== 'android', gn = g ? a.g_count || 0 : 0, inn = i ? a.i_count || 0 : 0, n = gn + inn;
+  const one = os.length === 1, g = a.android && !(one && os[0] === 'ios'), i = a.ios && !(one && os[0] === 'android'), gn = g ? a.g_count || 0 : 0, inn = i ? a.i_count || 0 : 0, n = gn + inn;
   return { n, star: n ? ((gn ? a.g_rating * gn : 0) + (inn ? a.i_rating * inn : 0)) / n : null };
 }
 
-export function rankApps({ sort = 'dl', group, os, pay, q } = {}) {
+export function rankApps({ sort = 'dl', group, os: osText, pay, q } = {}) {
+  const os = (osText || '').split(',').filter(o => o === 'android' || o === 'ios'); // 둘 다 고르면 두 휴대폰에서 모두 되는 앱
   const ratings = db.prepare('SELECT app_id, rating, r_reward, r_payout, r_ads, r_stable FROM app_ratings WHERE hidden = 0').all(), usage = db.prepare(`SELECT app_id, status FROM app_usage`).all(), rewardCounts = countTodayRewards();
   const rows = db.prepare('SELECT * FROM apps WHERE off_at IS NULL').all().map(({ monthly_min, monthly_max, daily_minutes, trust, category, g_miss, i_miss, ...a }) => {
     if (g_miss > 1) a.android = null; if (i_miss > 1) a.ios = null; // 두 번 이어서 스토어에 없으면 내려간 것으로 본다
@@ -56,7 +57,7 @@ export function rankApps({ sort = 'dl', group, os, pay, q } = {}) {
   }).filter(a => a.android || a.ios);
   const base = avg(rows.filter(r => r.store_n >= 1000).map(r => r.store_raw)) || 4, mine = avg(rows.filter(r => r.rating_count).map(r => r.rating_raw)) || 4;
   for (const r of rows) { r.star_adj = pull(r.store_raw, r.store_n, base, 500); r.jjan_adj = pull(r.rating_raw, r.rating_count, mine, 5); delete r.store_raw; delete r.rating_raw; }
-  const word = (q || '').trim().toLowerCase().replace(/\s/g, ''), hit = (r, k) => (k === 'os' || !os || r[os]) && (k === 'pay' || !pay || r.pays.includes(pay)) && (!word || `${r.name}${r.alias || ''}${r.summary}`.toLowerCase().replace(/\s/g, '').includes(word));
+  const word = (q || '').trim().toLowerCase().replace(/\s/g, ''), hit = r => os.every(o => r[o]) && (!pay || r.pays.includes(pay)) && (!word || `${r.name}${r.alias || ''}${r.summary}`.toLowerCase().replace(/\s/g, '').includes(word));
   const pool = rows.filter(r => hit(r)), counts = Object.fromEntries(Object.keys(CATS).map(c => [c, pool.filter(r => r.cats.includes(c)).length]));
   const by = { dl: (a, b) => (a.global || 0) - (b.global || 0) || (b.g_dl_n || 0) - (a.g_dl_n || 0) || b.store_n - a.store_n, star: (a, b) => b.star_adj - a.star_adj, cnt: (a, b) => (a.global || 0) - (b.global || 0) || b.store_n - a.store_n,
     jjan: (a, b) => b.jjan_adj - a.jjan_adj || b.store_n - a.store_n, using: (a, b) => b.using_count - a.using_count || b.store_n - a.store_n, name: (a, b) => a.name.localeCompare(b.name, 'ko') };

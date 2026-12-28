@@ -8,11 +8,12 @@ export const opensAt = title => [...new Set([...title.matchAll(/(?<![\d/])(\d{1,
 export function rewardFeed(uid, today, days = 3) {
   const from = new Date(Date.parse(today) - (days - 1) * 864e5).toISOString().slice(0, 10), seen = new Map(), items = [];
   const using = uid ? new Set(db.prepare(`SELECT app_id FROM app_usage WHERE user_id = ? AND status = 'using'`).all(uid).map(r => r.app_id)) : new Set(), done = uid ? new Set(db.prepare('SELECT deal_id FROM reward_checks WHERE user_id = ? AND day >= ?').all(uid, from).map(r => r.deal_id)) : new Set();
+  const icon = Object.fromEntries(db.prepare('SELECT id, icon FROM apps').all().map(a => [a.id, a.icon]));
   for (const r of db.prepare(`SELECT id, title, store, link, reward_type, reward_amount, posted_at FROM deals WHERE kind = 'reward' AND posted_at >= ? ORDER BY posted_at DESC`).all(new Date(Date.parse(from) - 9 * 3600_000).toISOString().slice(0, 19))) {
     const at = kst(r.posted_at), key = `${r.store}|${r.title.replace(/\s/g, '')}`, last = seen.get(key);
     if (last && last - Date.parse(r.posted_at) < 2 * 3600_000) continue; // 두 시간 안에 또 올라온 같은 글은 하나로. 하루 세 번 열리는 퀴즈는 따로 둔다
     seen.set(key, Date.parse(r.posted_at)); const app = appOf(r);
-    items.push({ id: r.id, title: r.title, store: r.store, link: r.link, type: r.reward_type, amount: r.reward_amount, day: at.slice(0, 10), time: at.slice(11, 16), opens: opensAt(r.title), app, mine: !!app && using.has(app), done: done.has(r.id) });
+    items.push({ id: r.id, title: r.title, store: r.store, link: r.link, type: r.reward_type, amount: r.reward_amount, day: at.slice(0, 10), time: at.slice(11, 16), opens: opensAt(r.title), app, icon: icon[app] || null, mine: !!app && using.has(app), done: done.has(r.id) });
   }
   items.sort((a, b) => b.day.localeCompare(a.day) || a.done - b.done || b.mine - a.mine || b.time.localeCompare(a.time));
   return { today, hour: +kst(new Date().toISOString()).slice(11, 13), items };

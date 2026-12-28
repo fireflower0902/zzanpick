@@ -7,6 +7,7 @@ import { writeSheet } from './more.js';
 import { fixedView } from './life.js';
 import { spendIcon } from './spend-icons.js';
 import { guessCat, readSpend } from './spend-text.js';
+import { ic, ig } from './ui-icons.js';
 
 const mdk = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
 const short = n => n >= 100000 ? `${Math.round(n / 10000)}만` : n >= 10000 ? `${(n / 10000).toFixed(1).replace('.0', '')}만` : n.toLocaleString();
@@ -98,7 +99,7 @@ async function recordView(q) {
   $view.innerHTML = `${spendTabs('me')}
     <div class="mh"><button id="pv" aria-label="지난달">‹</button><b>${y}년 ${m}월</b><button id="nx" aria-label="다음 달" ${now ? 'disabled' : ''}>›</button></div>
     ${head}${line}${pv ? `<p class="box-n">${now ? `지난달 ${+d.today.slice(8)}일까지보다` : `${+d.prev.month.slice(5)}월보다`} <b>${won(Math.abs(pv))}</b> ${pv > 0 ? '덜 썼어요' : '더 썼어요'}</p>` : ''}
-    <div class="sum" style="margin-top:16px">${B && now ? `<div><b class="num">${won(s.total)}</b><span>이번 달 쓴 돈</span></div>` : ''}${d.fixed.n && now ? `<div><b class="num"><a href="#/spend/fixed">${won(d.fixed.total)}</a></b><span>고정비 ${d.fixed.n}개</span></div>` : ''}<div><b class="num">${s.zero}일</b><span>0원으로 산 날</span></div><div><b class="num">${s.low}일</b><span>목표 안에 쓴 날</span></div><div><b class="num">${s.streak}일</b><span>이어 가는 중${s.best > s.streak ? ` (최고 ${s.best})` : ''}</span></div>${s.held ? `<div><b class="num">${won(s.held)}</b><span>안 사고 참은 돈</span></div>` : ''}</div>
+    <div class="sum" style="margin-top:16px">${B && now ? `<div>${ig('coin', 26)}<b class="num">${won(s.total)}</b><span>이번 달 쓴 돈</span></div>` : ''}${d.fixed.n && now ? `<div>${ig('fixed', 26)}<b class="num"><a href="#/spend/fixed">${won(d.fixed.total)}</a></b><span>고정비 ${d.fixed.n}개</span></div>` : ''}<div>${ig('nospend', 26)}<b class="num">${s.zero}일</b><span>0원으로 산 날</span></div><div>${ig('goal', 26)}<b class="num">${s.low}일</b><span>목표 안에 쓴 날</span></div><div>${ig('fire', 26)}<b class="num">${s.streak}일</b><span>이어 가는 중${s.best > s.streak ? ` (최고 ${s.best})` : ''}</span></div>${s.held ? `<div>${ig('wallet', 26)}<b class="num">${won(s.held)}</b><span>안 사고 참은 돈</span></div>` : ''}</div>
     ${now ? `<div class="hm-b"><button class="btn ghost" id="z0" ${d.days[d.today] ? 'disabled' : ''}>${d.days[d.today]?.zero ? '오늘 0원 마감함' : '0원으로 마감'}</button><button class="btn" id="ad">쓴 돈 적기</button></div>` : ''}
     ${now && d.missed?.length ? `<div class="mis"><b>${d.missed.length > 1 ? `${d.missed.length}일을 빠뜨렸어요` : `${dayName(d.missed[0])} 기록이 없어요`}</b>${d.missed.map(x => `<div><span>${dayName(x)}${dayName(x) === mdk(x) ? '' : ` <small>${mdk(x)}</small>`}</span><button class="btn ghost sm" data-mz="${x}">0원이었어요</button><button class="btn ghost sm" data-ma="${x}">쓴 돈 적기</button></div>`).join('')}</div>` : ''}
     <div class="cal">${[...'일월화수목금토'].map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(first)}${Array.from({ length: n }, (_, i) => cell(i + 1)).join('')}</div>
@@ -144,7 +145,7 @@ const stateLine = (c, m) => m.state === 'ok' ? '성공했어요!' : m.state === 
 async function challengeView() {
   $view.innerHTML = spendTabs('challenge') + skeleton(4); const { items } = await api('/challenges');
   const mine = items.filter(c => c.my && (c.my.state === 'run' || c.my.state === 'ok')), rest = items.filter(c => !mine.includes(c));
-  const card = c => `<article class="ch"><div class="ch-h"><div><span class="badge">${c.level}</span><h2>${c.name}</h2><p>${c.my ? stateLine(c, c.my) : c.desc}</p></div>${!c.my || c.my.state !== 'run' ? `<button class="btn sm" data-join="${c.key}">${c.my ? '다시 하기' : '도전하기'}</button>` : ''}</div>
+  const card = c => `<article class="ch"><div class="ch-h">${ic({ zero3: 'nospend', nodeli: 'delivery', nocafe: 'cafe', week5: 'wallet', zero10: 'cal' }[c.key] || 'goal', 48)}<div><span class="badge lv-${{ '첫 도전': 1, '보통': 2, '짠함': 3, '왕소금': 4 }[c.level] || 1}">${c.level}</span><h2>${c.name}</h2><p>${c.my ? stateLine(c, c.my) : c.desc}</p></div>${!c.my || c.my.state !== 'run' ? `<button class="btn sm" data-join="${c.key}">${c.my ? '다시 하기' : '도전하기'}</button>` : ''}</div>
     ${c.my ? marks(c.my, c.days > 7 ? 'sm' : '') : ''}${c.crew.length ? `<p class="crew"><span>같이 하는 사람 ${c.joined}명</span>${c.crew.filter(x => !x.me).slice(0, 4).map(x => `<span><b>${esc(x.nickname)}</b> ${x.n}/${c.goal}일</span>`).join('')}</p>` : ''}${c.done ? `<p class="crew">지금까지 ${c.done}명이 성공했어요</p>` : ''}
     ${c.my?.state === 'run' ? `<button class="link-btn" data-quit="${c.key}" style="margin:6px 0 -6px -4px">그만두기</button>` : ''}</article>`;
   $view.innerHTML = `${spendTabs('challenge')}<p class="sub">내 기록을 보고 자동으로 세요. 성공하면 30P를 드려요.</p>
@@ -157,7 +158,7 @@ async function challengeView() {
 
 // ── 짠소리 ──
 export function askCard(p, { full = false } = {}) {
-  if (p.board === 'log') return `<article class="ask"><div class="ask-h"><div><h3>${esc(p.title)}</h3><p class="by">${esc(p.nickname)} · ${ago(p.created_at)}</p></div>${mascotFace(p.price ? 'go' : 'happy', 50)}</div><p class="bd">${esc(p.body)}</p>
+  if (p.board === 'log') return `<article class="ask"><div class="ask-h"><div><h3>${esc(p.title)}</h3><p class="by">${esc(p.nickname)} · ${ago(p.created_at)}</p></div>${mascotFace(p.price ? 'go' : 'happy', 50, p.who || 'm')}</div><p class="bd">${esc(p.body)}</p>
     <div class="own"><button class="entry-btn ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">짠하다 ${p.likes || ''}</button>${full ? '' : `<a class="link-btn" href="#/post/${p.id}">댓글 ${p.comment_count || '달기'}</a>`}</div></article>`;
   const v = p.votes, t = v.no + v.yes, seen = v.my || p.mine || p.result, pc = n => seen && t ? Math.round(n / t * 100) : 0;
   const b = (k, l) => `<button data-vote="${k}" data-id="${p.id}" aria-pressed="${v.my === k}" style="--p:${pc(v[k])}%" ${p.mine || p.result ? 'disabled' : ''}><span>${l}</span>${seen ? `<span class="num">${v[k]}</span>` : ''}</button>`;
@@ -179,7 +180,7 @@ export function askSheet(done) {
 const TAB = [['ask', '사도 돼요?'], ['log', '무지출 인증'], ['tip', BOARD.tip], ['proof', BOARD.proof], ['share', BOARD.share], ['qna', BOARD.qna], ['free', BOARD.free]];
 async function soriView(q) {
   const t = TAB.some(x => x[0] === (q.get('t') || q.get('board'))) ? q.get('t') || q.get('board') : 'ask', talk = ['ask', 'log'].includes(t);
-  $view.innerHTML = `${spendTabs('sori')}<nav class="chips" aria-label="짠소리 게시판">${TAB.map(([k, l]) => `<a class="chip ${k === t ? 'on' : ''}" href="#/spend/sori?t=${k}" ${k === t ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav><div id="list">${skeleton(4)}</div><button class="fab" id="wr">${t === 'ask' ? '나도 물어보기' : t === 'log' ? '오늘 기록 인증' : '글쓰기'}</button>`;
+  $view.innerHTML = `${spendTabs('sori')}<nav class="chips" aria-label="짠소리 게시판">${TAB.map(([k, l]) => `<a class="chip ${k === t ? 'on' : ''}" href="#/spend/sori?t=${k}" ${k === t ? 'aria-current="page"' : ''}>${ig({ ask: 'quiz', log: 'nospend', tip: 'tip', proof: 'won', share: 'hands', qna: 'phrase', free: 'chat' }[k])}${l}</a>`).join('')}</nav><div id="list">${skeleton(4)}</div><button class="fab" id="wr">${t === 'ask' ? '나도 물어보기' : t === 'log' ? '오늘 기록 인증' : '글쓰기'}</button>`;
   const list = $view.querySelector('#list'); const load = async () => { const d = await api('/sori?tab=' + t); if (!list.isConnected) return;
     list.innerHTML = d.items.length ? `<div class="card">${d.items.map(p => talk ? askCard(p) : postRow(p)).join('')}</div>` : t === 'ask' ? empty('살까 말까 고민되는 것이 있나요?', '물건과 값을 올리면 참으라고, 또는 사도 된다고 투표해 줘요.', '', 'nag') : t === 'log' ? empty('첫 인증을 올려 보세요', '무지출이나 저지출로 보낸 하루를 자랑하는 곳이에요.', '', 'zero') : empty('아직 글이 없어요', '첫 글을 남겨 보세요.', '', 'go');
     bindSori(list, load); };

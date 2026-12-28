@@ -1,5 +1,5 @@
 // 공통: 상태·API·시트·로그인·표시 설정
-import { mascot } from './char.js';
+import { mascot, mascotFace, setWho, getWho, WHO } from './char.js';
 export const $view = document.getElementById('view');
 const $sheet = document.getElementById('sheet');
 export const state = { token: localStorage.getItem('jp_token'), me: null };
@@ -89,13 +89,22 @@ export const onSubmit = (form, fn) => { form.onsubmit = async e => {
 export const act = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
 
 export function requireLogin() { if (state.token) return true; loginSheet(); return false; }
+/** 캐릭터 고르기 칸: 가입할 때와 나중에 바꿀 때 같이 쓴다. now 가 없으면 아무것도 고르지 않은 채로 보여 준다 */
+const whoPick = now => `<fieldset class="who"><legend>함께할 캐릭터</legend><div>${Object.entries(WHO).map(([k, [n, s]]) => `<label><input type="radio" name="who" value="${k}" ${now === k ? 'checked' : ''} aria-label="${s} 캐릭터 ${n}">${mascot(k === 'f' ? 'ticket' : 'go', 128, '', k)}<b>${n}</b></label>`).join('')}</div></fieldset>`;
+const paintWho = () => { document.getElementById('bf').innerHTML = mascotFace('happy', 27); };
+export function whoSheet() {
+  openSheet(`<h3>캐릭터 바꾸기</h3><form class="form">${whoPick(getWho())}<button class="btn">이 캐릭터로 하기</button></form>`, el => onSubmit(el.querySelector('form'), async f => {
+    const r = await api('/me/mascot', { body: { mascot: f.who.value } }); state.me.mascot = r.mascot; setWho(r.mascot); store.set('who', r.mascot); paintWho(); closeSheet(); toast(`이제 ${WHO[r.mascot][0]}와 함께해요`); await nav.render();
+  }));
+}
 export function loginSheet() {
   openSheet(`<h3>닉네임으로 시작하기</h3>
-    <form class="form"><label>닉네임 <input name="nickname" maxlength="12" placeholder="예: 짠돌이123" autocomplete="nickname" required autofocus></label>
+    <form class="form">${whoPick()}<label>닉네임 <input name="nickname" maxlength="12" placeholder="예: 짠돌이123" autocomplete="nickname" required></label>
       <button class="btn">시작하기</button>
-      <p class="notice">지금은 시험판이라 닉네임만 받아요. 휴대폰을 바꾸거나 로그아웃할 때를 위해, 들어온 뒤 “기록 되찾기 코드”를 꼭 받아 두세요.</p></form><button class="btn ghost wide" id="rc">쓰던 기록 되찾기</button>`,
+      <p class="notice">캐릭터는 전체 메뉴에서 언제든 바꿀 수 있어요. 지금은 시험판이라 닉네임만 받아요. 휴대폰을 바꾸거나 로그아웃할 때를 위해, 들어온 뒤 “기록 되찾기 코드”를 꼭 받아 두세요.</p></form><button class="btn ghost wide" id="rc">쓰던 기록 되찾기</button>`,
   el => { el.querySelector('#rc').onclick = recoverSheet; onSubmit(el.querySelector('form'), async f => {
-    const r = await api('/auth', { body: { nickname: f.nickname.value } });
+    if (!f.who.value) { f.querySelector('.who').scrollIntoView({ block: 'nearest' }); f.querySelector('[name=who]').focus(); throw new Error('함께할 캐릭터를 골라 주세요'); }
+    const r = await api('/auth', { body: { nickname: f.nickname.value, mascot: f.who.value } });
     state.token = r.token; localStorage.setItem('jp_token', r.token);
     closeSheet(); await loadMe(); toast(`${r.nickname}님, 반가워요`); await nav.render();
     if (!state.me?.keywords.length && !store.get('kw_asked', false)) keywordStart();
@@ -132,10 +141,12 @@ export function logout(rerender = true) {
   state.token = null; state.me = null; localStorage.removeItem('jp_token'); paintTop(); if (rerender) nav.render();
 }
 export async function loadMe() {
-  if (state.token) { try { state.me = await api('/me'); state.unread = (await api('/notices')).unread; } catch { state.me = null; } }
+  setWho(store.get('who', 'm'));
+  if (state.token) { try { state.me = await api('/me'); store.set('who', state.me.mascot || 'm'); state.unread = (await api('/notices')).unread; } catch { state.me = null; } }
   paintTop();
 }
 export function paintTop() {
+  setWho(state.me ? state.me.mascot : store.get('who', 'm')); paintWho();
   const b = document.getElementById('meBtn');
   b.textContent = state.me ? state.me.nickname : '시작하기';
   b.onclick = () => state.me ? location.hash = '#/all' : loginSheet();
