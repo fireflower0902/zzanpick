@@ -5,7 +5,8 @@ const COMMUNITY = /ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|cafe\.nav
 const FIELDS = ['title', 'host', 'benefit', 'winners', 'method', 'deadline', 'announce_date', 'announce_url', 'summary'];
 const TABS = [['pending', '확인 대기'], ['draft', '작성 중'], ['scheduled', '예약'], ['live', '게시 중'], ['ended', '마감 지남'], ['rejected', '반려·내림']];
 const EMPTY = { pending: '확인할 이벤트가 없어요. <a href="#/find">찾아오기</a>에서 더 담을 수 있어요.', draft: '쓰다 만 이벤트가 없어요.', scheduled: '예약한 이벤트가 없어요. 편집 화면 아래의 예약 버튼으로 잡을 수 있어요.', live: '게시 중인 이벤트가 없어요.', ended: '마감이 지난 이벤트가 없어요.', rejected: '반려하거나 내린 이벤트가 없어요.' };
-const S = { req: 0, tab: 'pending', items: [], sel: null, ov: null, extracts: {}, forms: {}, form: null, busy: false, picked: new Set(), pv: 'detail', q: '', src: '' };
+const S = { req: 0, tab: 'pending', items: [], sel: null, ov: null, extracts: {}, forms: {}, form: null, busy: false, picked: new Set(), pv: 'detail', q: '', src: '', group: '' };
+const GROUPS = [['', '전부'], ['good', '올릴 만함'], ['check', '조건 확인'], ['skip', '아닐 때 많음']];
 export const dirty = () => Object.values(S.forms).some(f => f.touched);
 const key = item => item ? item.id : 'new';
 
@@ -45,10 +46,11 @@ async function load(want) {
   const vis = visible(), on = S.items.find(i => i.id === want); S.sel = on ? on.id : innerWidth > 900 ? vis[0]?.id ?? null : null; renderList(); if (on) document.body.classList.add('detail'); open(S.sel);
 }
 const hideOld = () => mem.get('jp_hide_old', false);
-const visible = () => { const q = S.q.trim().toLowerCase(); return S.items.filter(i => (!q || `${i.title} ${i.raw_title || ''} ${i.host || ''} #${i.id}`.toLowerCase().includes(q)) && (!S.src || i.source === S.src) && !(S.tab === 'pending' && hideOld() && i.d_left != null && i.d_left < 0)); };
+const visible = () => { const q = S.q.trim().toLowerCase(); return S.items.filter(i => (!q || `${i.title} ${i.raw_title || ''} ${i.host || ''} #${i.id}`.toLowerCase().includes(q)) && (!S.src || i.source === S.src) && (S.tab !== 'pending' || !S.group || i.group === S.group) && !(S.tab === 'pending' && hideOld() && i.d_left != null && i.d_left < 0)); };
 function renderList() {
   const items = visible(), t = S.tab, old = S.items.filter(i => i.d_left != null && i.d_left < 0).length;
-  $('#qx').innerHTML = t !== 'pending' || !S.items.length ? '' : `<div class="qtools2"><label class="chk"><input type="checkbox" id="all" ${items.length && items.every(i => S.picked.has(i.id)) ? 'checked' : ''}> 보이는 ${items.length}개 모두 고르기</label>${old ? `<label class="chk"><input type="checkbox" id="old" ${hideOld() ? 'checked' : ''}> 마감 지난 ${old}개 숨기기</label>` : ''}</div>`;
+  $('#qx').innerHTML = t !== 'pending' || !S.items.length ? '' : `<div class="seg grp" role="group" aria-label="후보 묶음">${GROUPS.map(([k, l]) => `<button data-g="${k}" aria-pressed="${S.group === k}">${l} <span class="num">${k ? S.items.filter(i => i.group === k).length : S.items.length}</span></button>`).join('')}</div><div class="qtools2"><label class="chk"><input type="checkbox" id="all" ${items.length && items.every(i => S.picked.has(i.id)) ? 'checked' : ''}> 보이는 ${items.length}개 모두 고르기</label>${old ? `<label class="chk"><input type="checkbox" id="old" ${hideOld() ? 'checked' : ''}> 마감 지난 ${old}개 숨기기</label>` : ''}</div>`;
+  $$('#qx [data-g]').forEach(b => b.onclick = () => { S.group = b.dataset.g; S.picked.clear(); renderList(); $('#list').scrollTop = 0; });
   if ($('#all')) $('#all').onchange = e => { items.forEach(i => e.target.checked ? S.picked.add(i.id) : S.picked.delete(i.id)); renderList(); }; if ($('#old')) $('#old').onchange = e => { mem.set('jp_hide_old', e.target.checked); renderList(); };
   $('#list').innerHTML = items.map(i => {
     const d = dday(i.deadline, S.today), left = t === 'pending' ? `<b class="num">${Math.round(i.priority)}</b>우선` : `<b>${d.label}</b>${d.sub}`;

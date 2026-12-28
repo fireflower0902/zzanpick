@@ -14,7 +14,7 @@ import { PAGES } from './crawler/pages.js';
 import { OPENLIST, runOpenList } from './crawler/openlist.js';
 import { find, findPlaces } from './find.js';
 import { robotsAllows, USER_AGENT, sleep } from './crawler/fetch.js';
-import { autoStats, runAuto, setting } from './auto.js';
+import { autoStats, groupOf, runAuto, setting } from './auto.js';
 
 const METHODS = ['추첨', '선착순', '전원', '신청', '기타'];
 export const REJECT_REASONS = ['이벤트 아님', '중복', '이미 종료', '원본 못 찾음', '참여 조건 과함', '광고·홍보성', '기타'];
@@ -83,9 +83,11 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
         WHERE review = 'rejected' ORDER BY reviewed_at DESC LIMIT 60`).all().map(e => decorate(e, t)) };
     }
     const rows = db.prepare(`SELECT e.*, u.nickname reporter FROM events e LEFT JOIN users u ON u.id = e.created_by
-      WHERE review = 'pending' ORDER BY e.posted_at DESC LIMIT 300`).all();
-    const compare = db.prepare(`SELECT id, title, host, review, link FROM events WHERE review IN ('approved','pending','draft','scheduled') AND kind = 'event'`).all();
-    const items = rows.map(e => decorate(e, t, compare)).sort((a, b) => b.priority - a.priority || (b.posted_at || '').localeCompare(a.posted_at || ''));
+      WHERE review = 'pending' ORDER BY e.posted_at DESC LIMIT 2000`).all();
+    const compare = db.prepare(`SELECT id, title, host, review, link FROM events WHERE review IN ('approved','pending','draft','scheduled') AND kind = 'event'`).all().map(c => ({ ...c, grams: bigrams(c.title) }));
+    // 올릴 만한 것부터 보여 준다. 비슷한 것 찾기는 오래 걸려서 위쪽 200건만 한다
+    const rank = { good: 0, check: 1, skip: 2 }, raw = new Map(rows.map(e => [e.id, e]));
+    const items = rows.map(e => decorate(e, t)).sort((a, b) => rank[a.group] - rank[b.group] || b.priority - a.priority || (b.posted_at || '').localeCompare(a.posted_at || '')).map((e, i) => i < 200 ? decorate(raw.get(e.id), t, compare) : e);
     return { items, today: t };
   });
 
@@ -228,7 +230,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
   // ── 반려·내리기·되돌리기 ──
   const drop = db.prepare(`UPDATE events SET review = 'rejected', reject_reason = ?, reviewed_at = ?, publish_at = NULL, pinned = 0 WHERE id = ?`);
   admin('POST', '/api/admin/events/:id/reject', ({ params, body, who }) => { need(REJECT_REASONS.includes(body.reason), 400, '이유를 골라 주세요'); const e = eventOf(params.id); drop.run(body.reason, new Date().toISOString(), e.id); log(who.name, e.review === 'approved' ? `이벤트 내림 (${body.reason})` : `반려 (${body.reason})`, `#${e.id} ${e.title}`); return { ok: true }; });
-  admin('POST', '/api/admin/events/reject-many', ({ body, who }) => { need(REJECT_REASONS.includes(body.reason), 400, '이유를 골라 주세요'); const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Number.isInteger).slice(0, 300); let n = 0; for (const id of ids) if (db.prepare(`SELECT 1 FROM events WHERE id = ? AND review = 'pending'`).get(id)) { drop.run(body.reason, new Date().toISOString(), id); n++; } need(n, 400, '골라 둔 후보가 없어요'); log(who.name, `한꺼번에 반려 (${body.reason})`, `${n}건: ${ids.slice(0, 20).map(i => '#' + i).join(' ')}`); return { rejected: n }; });
+  admin('POST', '/api/admin/events/reject-many', ({ body, who }) => { need(REJECT_REASONS.includes(body.reason), 400, '이유를 골라 주세요'); const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Number.isInteger).slice(0, 2000); let n = 0; for (const id of ids) if (db.prepare(`SELECT 1 FROM events WHERE id = ? AND review = 'pending'`).get(id)) { drop.run(body.reason, new Date().toISOString(), id); n++; } need(n, 400, '골라 둔 후보가 없어요'); log(who.name, `한꺼번에 반려 (${body.reason})`, `${n}건: ${ids.slice(0, 20).map(i => '#' + i).join(' ')}`); return { rejected: n }; });
   admin('POST', '/api/admin/events/:id/reopen', ({ params, who }) => { const e = eventOf(params.id); need(e.review === 'rejected', 400, '반려했거나 내린 이벤트만 되돌릴 수 있어요'); db.prepare(`UPDATE events SET review = 'pending', auto = 0, reject_reason = NULL WHERE id = ?`).run(e.id); log(who.name, '확인 대기로 되돌림', `#${e.id} ${e.title}`); return { ok: true }; });
 
   // ── 사용자가 알려 준 고칠 점 ──
@@ -309,6 +311,7 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
     else if (e.method === '선착순') { p += 1; reasons.push({ tone: 'plain', text: '선착순' }); }
     const urls = e.found_urls ? JSON.parse(e.found_urls) : [];
     if (urls.length) { p += 1; reasons.push({ tone: 'good', text: '원본 링크 후보' }); }
+    if (/\.(go|or|re)\.kr(\/|:|$)|korea\.kr/.test(e.link || '')) { p += 1.5; reasons.push({ tone: 'good', text: '공공기관' }); }
     if (e.source === 'user') { p += 1; reasons.push({ tone: 'plain', text: '사용자 제보' }); }
     if (e.quality === 0) { p -= 3; reasons.push({ tone: 'bad', text: '잡담 가능성' }); }
     const ageH = e.posted_at ? (Date.now() - Date.parse(e.posted_at)) / 3600000 : 0;
@@ -319,11 +322,12 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
     const mine = bigrams(e.title);
     for (const c of compare) {
       if (c.id === e.id) continue;
-      const sc = dice(mine, bigrams(c.title));
+      const sc = dice(mine, c.grams || bigrams(c.title));
       if (sc >= 0.55 && (!dup || sc > dup.score)) dup = { id: c.id, title: c.title, review: c.review, score: +sc.toFixed(2) };
     }
     if (dup) reasons.push({ tone: 'bad', text: dup.review === 'approved' ? '게시된 것과 비슷' : '다른 후보와 비슷' });
-    return { ...e, found_urls: urls, priority: +p.toFixed(1), reasons, missing, dup, d_left: d, age_h: Math.round(ageH),
+    const why = e.review === 'pending' && e.auto_note && e.auto_note[0] !== '{' ? e.auto_note : null; if (why) reasons.push({ tone: 'plain', text: why });
+    return { ...e, auto_note: undefined, group: e.review === 'pending' ? groupOf(e) : null, found_urls: urls, priority: +p.toFixed(1), reasons, missing, dup, d_left: d, age_h: Math.round(ageH),
       conditions: e.conditions ? e.conditions.split(',') : [] };
   }
 }

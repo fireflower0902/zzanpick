@@ -64,3 +64,4 @@ dialog { border: 0; border-radius: 12px; padding: 22px 24px; } dialog::backdrop 
 }
 @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .tool { padding: 14px; } .tool li:not(.ld, .cl) { flex-wrap: wrap; } .ch { flex-wrap: wrap; } .ch .actions { justify-content: flex-start; } .urlrow { flex-wrap: wrap; } .urlrow input { flex-basis: 100%; } .bar .sp { display: none; } .bar .btn { flex: 1; } .ph { flex-wrap: wrap; } .logs th:nth-child(2), .logs td:nth-child(2) { display: none; } input, select, textarea { font-size: 16px !important; } }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+.grp { margin: 8px 12px 2px; } .grp button { min-height: 32px; font-size: 13px; padding: 0 4px; } .grp button .num { opacity: .7; }
