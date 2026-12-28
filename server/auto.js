@@ -60,6 +60,8 @@ const COPIED = /[\[(<]\s*출처\s*[\])>]|(^|\n)\s*(출처|원문)\s*[:：]|(본�
 const ADBOARD = /무료\s*(홍보|광고)\s*게시판|자유롭게\s*홍보/;
 /** 화면 위아래에 붙는 배너 줄: 다른 이벤트의 경품일 수 있다 */
 const BANNER = /→|응모하기\s*$|추첨\s*D-\d/;
+/** 당첨되면 후기나 SNS 글을 꼭 올려야 하는 것: 경품 응모보다 체험단에 가깝다 */
+const DUTY = /(?:콘텐츠|후기|리뷰|게시물)[^\n]{0,20}(?:업로드|작성|게시|등록)[^\n]{0,6}필수|미션[^\n]{0,12}필수[^\n]{0,8}수행|(?:미션|후기|리뷰)[^\n]{0,6}미(?:이행|작성|등록)/;
 const ASK = /추첨|당첨|선착순|경품|전원\s*(증정|지급)|100%\s*(증정|지급)/;
 const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시술|의원|치과|한의원|담배|주류|와인|위스키|맥주|소주/;
 
@@ -105,6 +107,7 @@ export function judge(e, r, today) {
   const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
   if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && ((/대상|자격|참여|응모/.test(l) && LIMIT.test(l)) || (/대상/.test(l) && /이용\s*(후|하신|한|완료|고객|회원)|(방문|수강|참가)\s*(하신|한|완료|고객|회원)/.test(l))))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
+  if (DUTY.test(text)) return no('당첨된 뒤 꼭 해야 할 일이 있음');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
