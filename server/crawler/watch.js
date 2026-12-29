@@ -14,7 +14,7 @@ export function notEvent(text) {
     .replace(/(소진|품절|마감|이벤트|행사)\s*(시까지|시|될\s*때)?\s*(조기\s*)?(까지|종료|마감)(\s*(시|시까지|될\s*수))+|(소진|품절|미달)\s*시\s*(까지|(조기\s*)?(종료|마감))|조기\s*(종료|마감)(될|\s*가능|\s*시)?/g, ' ').replace(/\s*(더|자세히|상세)\s*보기\s*$/, '').replace(/\s+/g, ' ').trim();
   if ((s.match(/[가-힣]/g) || []).length < 4) return true; return s.length <= 70 ? NOT_EVENT.test(s) : !EVENT_WORD.test(s.slice(0, 60)) || NOT_EVENT.test(s.slice(0, 60)) || /(종료|마감|지난\s*이벤트|발표\s*완료)\s*$/.test(s);
 }
-const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\/|goods_list|mall_list|shopbrand|\/board\/product\/|\/product\/list|password\.php/i;   // 당첨 후기·내 응모 내역·상품 진열대·상품 후기 같은 곳
+const NOT_PATH = /winner|apply(event)?list|mypage|\/faq|\/notice\/|goods_list|mall_list|shopbrand|\/board\/product\/|\/product\/(list|detail\.html|[^?]+\/\d+\/(category|display)\/)|password\.php/i;   // 당첨 후기·내 응모 내역·상품 진열대·상품 후기 같은 곳
 const NOT_ORIGIN = /(^|\.)cafe\.(naver|daum)\.|supertoday|(^|\.)search\.(naver|daum)\./; // 단서로만 쓰는 곳은 읽지 않는다
 const PER_CHECK = 10;            // 한 번에 읽는 새 글 수
 export const EVERY_HOURS = 6;    // 손으로 등록한 페이지는 6시간에 한 번만

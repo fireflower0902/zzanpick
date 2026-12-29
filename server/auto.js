@@ -122,6 +122,7 @@ const LURE = /퀴즈|댓글|기프티콘|기프트콘|추첨|경품|설문|만�
 export function groupOf(e) {
   const t = `${e.raw_title || ''} ${e.title || ''}`, note = e.auto_note && e.auto_note[0] !== '{' ? e.auto_note : '';
   if (/뉴스 기사$/.test(note) && /\.(go|or|re)\.kr(\/|:|$)/.test(e.link || '')) return 'check'; // 공공기관 웹진은 기사처럼 생겼다
+  if (/뉴스 기사$/.test(note) && e.deadline && e.benefit && /퀴즈|댓글\s*이벤트/.test(t) && !/진행|개최|실시|운영|성료|눈길|마련|쏜다|기자|…|[‘“'"]/.test(t)) return 'check'; // 신문사가 직접 여는 독자 퀴즈
   if (SKIP.test(note)) return 'skip'; if (e.source === 'user') return 'good';
   if (SELL.test(t) || e.quality === 0) return note && !GOOD.test(note) ? 'skip' : 'check';
   return (!note || GOOD.test(note)) && LURE.test(t) ? 'good' : 'check';
