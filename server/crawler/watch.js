@@ -40,11 +40,14 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   fallbackTitle = fallbackTitle.replace(/^\s*(D-?\s?(\d+|DAY)|NEW|진행\s?중)\s*/i, '').replace(/\(\s*새\s*창\s*\)/g, '').replace(/\s*(이벤트\s*상세\s*정보|자세히\s*보기|바로가기).*$/, '').trim();
   const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; // 제목의 (~12/31)
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
+  if (/^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(fallbackTitle) || /^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(f.title || '')) return { url, status: 'over', text: '제목에 끝났다고 적혀 있어요' };
   const title = (coreTitle(fallbackTitle, r.text) || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
   if (FORBID.test(`${title} ${f.title || ''}`)) return { url, status: 'sale', text: `${title} · 올리지 않는 업종이에요` };
   if (onlyDraw && !r.manual && drawKind(title, r) === 'sale') return { url, status: 'sale', text: `${title} · 할인·판매 행사라 넣지 않았어요` };
   const blind = sure && (dated || !!period) && named(title, today) && (/robots/.test(r.notes?.[0]?.text || '') || (r.ok && r.text_len < 300)); // 글은 못 읽었지만 목록의 제목과 날짜로 이벤트가 분명한 것 → 사람이 확인
   if (sure && !blind && !sureDraw(title, r, today)) return { url, status: 'maybe', text: `${title} · 경품이나 마감일을 찾지 못해 넣지 않았어요` };
+  const twin = !f.deadline && db.prepare("SELECT id FROM events WHERE title = ? AND link LIKE ? AND posted_at > ? LIMIT 1").get(title, `%//${new URL(link).hostname}/%`, new Date(Date.now() - 3 * 86400_000).toISOString()); // 지난 회차 글이 같은 제목으로 한꺼번에 들어오는 것
+  if (twin) return { url, status: 'dup', text: `같은 제목이 방금 들어왔어요 #${twin.id} ${title}` };
   const now = new Date().toISOString();
   const x = db.prepare(`INSERT INTO events (kind,source,ext_id,title,raw_title,host,benefit,method,deadline,announce_date,winners,conditions,link,found_link,review,posted_at)
     VALUES ('event',?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?) ON CONFLICT(source,ext_id) DO NOTHING`)
