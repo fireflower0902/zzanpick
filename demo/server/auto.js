@@ -1,7 +1,7 @@
 // 자동 게시: 주최 측 원본을 다시 읽어, 경품과 마감일이 글자로 적혀 있고 구매 조건이 없는 이벤트만 사람 없이 올린다. (docs/ADMIN.md)
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
-import { extractEvent, findDates, clean, coreTitle } from './crawler/extract.js';
+import { extractEvent, findDates, clean, coreTitle, bodyOf } from './crawler/extract.js'; export { bodyOf };
 import { COLLECTOR, TELLER } from './crawler/scout.js';
 import { likeness } from './events.js';
 
@@ -45,12 +45,13 @@ export function endOf(title, lines, today, hint = null) {
 const days = (l, now) => findDates(l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-]|년)\s?(\d{1,2})\s?(?:[.\/-]|월)\s?(\d{1,2})(?!\d)/g, '$120$2.$4.$5'), now);
 
 // ── 올리지 않을 것 ──
-const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증/;
+const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증|(교체|장착|설치|시공|렌탈|개통)\s*(시|후|하신|완료|고객)(?!간)|[\d한두세네]\s*(본|개|매|장|박스|병|세트)\s*이상\s*(교체|구매|구입|주문)|구입\s*(시|후|고객|하신|금액)/;
 const MENU = /주문\s*(배송)?\s*조회|주문\s*내역|구매\s*(후기|안전|평)|장바구니|에스크로|구매\s*조건\s*없|구매\s*없이|무통장/;
 const LIMIT = /재학생|재직자|교직원|임직원|본교|교내|학부생|대학원생|신입생|졸업생|동문|조합원|회원사|입주민|입주자|원생|가맹점주|소속\s*(직원|기관|학생)|(대상|자격)[^\n]{0,30}(구민|시민|군민|도민|주민|거주)|[가-힣]{2,4}(구|시|군)에?\s*(거주|주소)|종사자|의료진|면허\s*번호|연회비|정회원|준회원|(골드|블루|그린|VIP|유료|우수)[^\n가-힣]{0,3}(블루|골드|그린)?\s*회원|회비\s*(완납|납부)|사번|학번|약사|간호사|교사|공무원/;
 const MONEY = /수수료|무이자|(?<!(?:도서|장서|책|자료)\s?)대출(?!\s?(?:도서|증|반납|회원|권수|자료))|금리|환전|환율|청약|증권|계좌\s*개설|카드\s*(발급|신청)|보험|휴면|주식|펀드|코인|가상\s?자산|거래소|IRP|ISA\b/;
 const OTHER = /공모전|서포터즈|기자단|체험단|홍보대사|모집|선발|수강|교육생|강좌|특강|세미나|포럼|콘퍼런스|컨퍼런스|대회|콘테스트|마라톤|캠프|투어|워크숍|박람회|전시회|공연|채용|입찰|할인|특가|세일|판매|기획전|사전\s*예약|출시|멤버십|추천인|친구\s*(초대|추천)|당첨자|결과|종료|마감된/;
-const OVER = /종료된\s*이벤트\s*(입니다|이에요|예요)|이벤트[가는은]?\s*(이미\s*)?(종료|마감)\s*(되었|됐|했)|(응모|참여|접수|신청)[가는은이]?\s*(종료|마감)\s*(되었|됐)|조기\s*(종료|마감)/;
+// '조기 종료될 수 있습니다'는 흔한 안내 문구라 끝난 것으로 보지 않는다
+const OVER = /종료된\s*이벤트\s*(입니다|이에요|예요)|이벤트[가는은]?\s*(이미\s*)?(종료|마감)\s*(되었|됐|했)|(응모|참여|접수|신청)[가는은이]?\s*(종료|마감)\s*(되었|됐)|조기\s*(종료|마감)\s*(되었|됐|했|하였|안내|공지|[\])】]|$)/m;
 const NOTICE = /[^\n.]{0,60}(사이트|홈페이지|콘텐츠|컨텐츠)[^\n.]{0,30}저작권법[^\n.]{0,30}무단\s*전재[^\n]{0,40}/g; // 회사 홈페이지 맨 아래의 저작권 안내문은 기사 표시가 아니다
 const NEWS = /기자\s*[=\]]|무단\s*전재|저작권자\s*(ⓒ|©|\()|[가-힣]{2,4}(?<!구)\s*기자\s|기사\s*(제보|입력|원문|본문)|전체\s*기사|입력\s*[:：]?\s*20\d\d\s?[.\-]|선호\s*(뉴스|매체)|사진\s*(출처|제공)?\s*[:：=]\s*[^\n]{0,30}(제공|인스타그램|공식)|보도\s*자료\s*(제공|배포)/;
 /** 게임 안에서만 쓰는 보상: 두 낱말 이상 나오면 게임 이벤트로 본다 */
@@ -89,8 +90,6 @@ const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설�
 
 /** '주최: ○○생명'처럼 적힌 이름이 이 사이트 이름과 다르면 남의 이벤트를 소개하는 글로 본다 */
 const byOther = (lines, site) => { const flat = s => s.toLowerCase().replace(/\(주\)|㈜|주식회사|[^0-9a-z가-힣]/g, ''); for (const l of lines) { const m = l.length <= 60 && l.match(/^\W{0,3}주최(?:사|자|기관)?\s*[:：]\s*([^,/·|(]{2,25})/); if (m && flat(m[1]).length >= 2 && !flat(site).includes(flat(m[1]))) return true; } return false; };
-/** 글 제목이 본문 위에 다시 나오면 그 앞(메뉴·배너)은 빼고, 맨 앞 요약 세 줄과 제목 아래만 본다 */
-export function bodyOf(lines, title) { const flat = s => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(title), i = t.length < 8 ? -1 : lines.findIndex((l, k) => k >= 3 && l.length <= title.length + 60 && flat(l).includes(t)); return i > 3 && lines.length - i >= 5 ? [...lines.slice(0, 3), ...lines.slice(i)] : lines; }
 /** 원본(r = extractEvent 결과)을 보고 올려도 되는지 정한다 → { ok, why, f(고칠 값), proof(근거 문장) } */
 export function judge(e, r, today) {
   const no = why => ({ ok: false, why }); if (!r.ok || r.manual || !r.text) return no('원본을 글자로 읽을 수 없음');
@@ -111,6 +110,7 @@ export function judge(e, r, today) {
   if (DUTY.test(text)) return no('당첨된 뒤 꼭 해야 할 일이 있음');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
+  if (/(실린|실리신|게재된|게재되신|소개된|채택된|채택되신)\s*(시민|독자|분|고객|회원|사연|후기|글)/.test(p.line)) return no('경품은 글이 실린 사람에게만 줌'); // 설문·퀴즈에 참여만 하면 주는 것처럼 보이지 않게
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
   if (d.day < today) return no('마감이 지남');
   const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : null, ann = r.fields.announce_date;
@@ -118,11 +118,12 @@ export function judge(e, r, today) {
 }
 
 /** 확인 대기를 사람이 볼 순서로 나눈다. good: 한두 칸만 채우면 올릴 만함, check: 조건을 읽어 봐야 함, skip: 올릴 것이 아닐 때가 많음 */
-const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남)/, GOOD = /^(다시 보니 )?(마감일이|경품이|제목이|원본을 글자로)/;
+const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남)/, GOOD = /^(다시 보니 )?(경품은 글이|마감일이|경품이|제목이|원본을 글자로)/;
 const LURE = /퀴즈|댓글|기프티콘|기프트콘|추첨|경품|설문|만족도|인증샷|소문내기|초성|투표|룰렛|소원|응모/, SELL = /상품명|인쇄|[1-9]\s?\+\s?1|세일|할인|특가|적립금|구매|분양|예식|시술|\d\s?%|테니스장|사물함|강당|추첨\s*신청|추첨제|로또|래플|체험단|정원\s*\d/;
 export function groupOf(e) {
   const t = `${e.raw_title || ''} ${e.title || ''}`, note = e.auto_note && e.auto_note[0] !== '{' ? e.auto_note : '';
   if (/뉴스 기사$/.test(note) && /\.(go|or|re)\.kr(\/|:|$)/.test(e.link || '')) return 'check'; // 공공기관 웹진은 기사처럼 생겼다
+  if (/뉴스 기사$/.test(note) && e.deadline && e.benefit && /퀴즈|댓글\s*이벤트/.test(t) && !/진행|개최|실시|운영|성료|눈길|마련|쏜다|기자|…|[‘“'"]/.test(t)) return 'check'; // 신문사가 직접 여는 독자 퀴즈
   if (SKIP.test(note)) return 'skip'; if (e.source === 'user') return 'good';
   if (SELL.test(t) || e.quality === 0) return note && !GOOD.test(note) ? 'skip' : 'check';
   return (!note || GOOD.test(note)) && LURE.test(t) ? 'good' : 'check';

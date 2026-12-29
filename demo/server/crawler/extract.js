@@ -98,6 +98,8 @@ export async function extractEvent(rawUrl, now = new Date()) {
   return out;
 }
 
+/** 글 제목이 본문 위에 다시 나오면 그 앞(메뉴·배너)은 빼고, 맨 앞 요약 세 줄과 제목 아래만 본다 */
+export function bodyOf(lines, title) { const flat = s => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(title), i = t.length < 8 ? -1 : lines.findIndex((l, k) => k >= 3 && l.length <= title.length + 60 && flat(l).includes(t)); return i > 3 && lines.length - i >= 5 ? [...lines.slice(0, 3), ...lines.slice(i)] : lines; }
 /** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
 /** 표는 칸마다 줄이 끊긴다. '기간' 다음 줄의 날짜, '경품' 다음 줄의 이름, '대상' 다음 줄을 제목 칸에 이어 붙인다 */
 const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)?\\s*(${w})\\s*[\\])】]?\\s*[:：]?$`);
@@ -114,6 +116,7 @@ export function joinCells(text) {
 export function analyzeLines(out, lines, title = '', now = new Date()) {
   const KW_PERIOD = /(응모|참여|이벤트|신청|접수|모집)\s*(기간|마감|일정)|기\s*간|마감|까지/;
   const KW_ANN = /발표|당첨자\s*(안내|공지)|추첨일/;
+  const own = title.replace(/\s+[|:\-–]\s+[^|:\-–]{1,20}$/, ''), body = /이벤트|퀴즈|추첨|응모|경품|증정/.test(own) ? bodyOf(lines, own) : lines; // 인원·경품·방식은 메뉴와 옆 배너를 빼고 찾는다
   const seen = new Set();
   for (const line of lines) {
     const dates = findDates(line, now);
@@ -140,7 +143,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
 
   // 당첨 인원
-  for (const line of lines) {
+  for (const line of body) {
     if (!/당첨|추첨|선착순|증정|드립니다|드려요|명에게|명께/.test(line)) continue;
     for (const m of line.matchAll(/(?:총\s*)?([\d,]{1,7})\s*(?:명|분)/g)) {
       const n = parseInt(m[1].replace(/,/g, ''), 10);
@@ -151,13 +154,13 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   if (w) { out.fields.winners = w.value; out.evidence.winners = w.line; }
 
   // 경품
-  const prizeLine = lines.find(l => !/(구매|관리|신청|내역|안내)$/.test(l) && /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l));
+  const prizeLine = body.find(l => !/(구매|관리|신청|내역|안내)$/.test(l) && /경품|상품|증정|혜택|선물|지급|적립|드립니다|드려요/.test(l) && guessBenefit(l) && !/불가|소멸|제외|환불|유의|(지급|적립)되지/.test(l.length > 60 ? l : prizePhrase(l) || ''));
   const benefit = prizePhrase(title) || (prizeLine && prizePhrase(prizeLine));
   if (benefit) { out.fields.benefit = benefit; out.evidence.benefit = prizePhrase(title) ? '제목' : snippet(prizeLine); }
 
   // 방식 (선착순·전원·추첨)
   // '이벤트' 같은 흔한 단어로 추측하지 않고, 방식이 분명히 적힌 줄이 있을 때만 채운다
-  const mLine = [title, ...lines].find(l => /선착순|전원\s*(증정|지급)|100%\s*(증정|지급|당첨)|추첨/.test(l));
+  const mLine = [title, ...body].find(l => /선착순|전원\s*(증정|지급)|100%\s*(증정|지급|당첨)|추첨/.test(l));
   if (mLine) { out.fields.method = guessMethod(mLine); out.evidence.method = snippet(mLine); }
 
   // 참여 조건 — 짠테크 사용자에게는 '구매 조건'이 가장 중요한 정보
