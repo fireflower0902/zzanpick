@@ -31,6 +31,7 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   const known = u => db.prepare('SELECT id, title, review FROM events WHERE link = ? OR found_link = ? LIMIT 1').get(u, u);
   let dup = known(url);
   if (dup) return { url, status: 'dup', text: `이미 있어요 #${dup.id} ${dup.title}` };
+  if (/종료된\s*이벤트/.test(fallbackTitle)) return { url, status: 'over', text: '목록에 끝났다고 적혀 있어요' };
   const r = await extractEvent(url); const f = r.fields; const link = r.final_url || url;
   dup = known(link); if (dup) return { url, status: 'dup', text: `이미 있어요 #${dup.id} ${dup.title}` };
   if (!r.ok && !r.manual) return { url, status: 'fail', text: r.notes[0]?.text || '읽지 못했어요' };

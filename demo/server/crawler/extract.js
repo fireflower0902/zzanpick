@@ -102,7 +102,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
 export function bodyOf(lines, title) { const flat = s => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(title), i = t.length < 8 ? -1 : lines.findIndex((l, k) => k >= 3 && l.length <= title.length + 60 && flat(l).includes(t)); return i > 3 && lines.length - i >= 5 ? [...lines.slice(0, 3), ...lines.slice(i)] : lines; }
 /** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
 /** 표는 칸마다 줄이 끊긴다. '기간' 다음 줄의 날짜, '경품' 다음 줄의 이름, '대상' 다음 줄을 제목 칸에 이어 붙인다 */
-const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)?\\s*(${w})\\s*[\\])】]?\\s*[:：]?$`);
+const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(?:(?:이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)\\s*){0,2}(${w})\\s*[\\])】]?\\s*[:：]?$`);
 const C_DATE = CELL('기\\s*간|일\\s*정|마감일?|종료일|당첨자?\\s*발표일?|발표일?|추첨일'), C_TEXT = CELL('경\\s*품|당첨\\s*(경품|상품|선물|혜택)|증정\\s*(상품|선물)|대\\s*상|참여\\s*자격|응모\\s*자격'), DATEY = /^[\d\s.\-~–∼:()년월일시분화수목금토오전후정낮밤부터까지,\/]+$/;
 export function joinCells(text) {
   const L = text.split('\n').map(s => s.trim()).filter(s => s && !/^[:：]$/.test(s)), out = [];
@@ -127,7 +127,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
       continue;
     }
     // "당첨되신 분은 12/24까지 확인 댓글" 처럼 당첨 이후 절차의 날짜는 응모 마감이 아니다
-    const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
+    const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송|까지[^.]{0,12}(유지|공개|삭제)|(삭제|비공개)[^.]{0,8}(금지|않|마시|마세)/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
     // 적립금·쿠폰의 유효기간, 여행·연구·보관 기간도 응모 마감이 아니다
     const other = /(유효|사용|이용|적용|여행|투숙|연구|보유|보관|이용권|전시|공연|게시|수령)[^\s]{0,3}\s*(기간|기한|일정)/.test(line) && !/(응모|참여|이벤트|행사|신청|접수|모집|설문|투표)\s*(기간|마감|일정)/.test(line);
     if (KW_PERIOD.test(line) && !afterWin && !other) {
@@ -137,8 +137,11 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   }
   // 기간 줄에서 나온 마감 후보 중 오늘 이후의 가장 이른 날짜를 기본값으로 (지난 날짜는 '종료 의심')
   const today = ymd(now);
-  const future = out.candidates.deadline.filter(c => c.value >= today).sort((a, b) => a.value.localeCompare(b.value));
-  const pick = future[0] || out.candidates.deadline[0];
+  // 제목에 '행사기간 12-29 ~ 01-04'가 적혀 있으면 그것이 마감일이다 (댓글이나 이전·다음 글의 날짜보다 우선)
+  const span = title.match(/\d{1,2}\s*[.\-\/월]\s*\d{1,2}[.일\s]*(\([^)]*\)\s*)?[~∼～]\s*(20\d\d\s*[.\-\/년]\s*)?\d{1,2}\s*[.\-\/월]\s*\d{1,2}/) ? findDates(title, now) : [], named = span.length > 1 && span.at(-1) >= span[0] ? { value: span.at(-1), line: snippet(title), start: span[0] } : null;
+  const starts = new Set(out.candidates.deadline.map(c => c.start !== c.value && c.start).filter(Boolean)); // 다른 줄에 적힌 기간의 시작일만 따로 적힌 줄은 마감일이 아니다
+  const future = named ? [named].filter(c => c.value >= today) : out.candidates.deadline.filter(c => c.value >= today && (c.start || !starts.has(c.value) || /까지|마감/.test(c.line))).sort((a, b) => a.value.localeCompare(b.value));
+  const pick = future[0] || named || out.candidates.deadline[0];
   if (pick) { out.fields.deadline = pick.value; out.evidence.deadline = pick.line; }
   if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
 
@@ -226,9 +229,15 @@ export function findDates(line, now = new Date()) {
   return found;
 }
 
+/** 목록 제목 뒤에 붙은 '〔행사기간 〕 진행 중 이벤트 26. 12. 24 조회 8 추천 0' 같은 글자를 뗀다 */
+export function listTail(s) {
+  const cut = s.replace(/\s*[〔\[(【]\s*(행사|이벤트|참여|응모)\s*기간[^〕\])】]*[〕\])】].*$/, '').replace(/(\s+\d{1,3}){0,2}(\s+(20)?\d\d\s?[.\-]\s?\d{1,2}\s?[.\-]\s?\d{1,2}\.?)?\s+조회\s*수?\s*[:：]?\s*[\d,]+(\s*추천\s*수?\s*[\d,]+)?\s*$/, '').replace(/\s*\[\d{1,4}\]\s*$/, '').trim();
+  return cut.length >= 6 ? cut : s;
+}
+
 /** 목록에서 온 제목에 '4일 남음 … 22명 응모' 같은 글자가 붙어 있으면, 원본에 한 줄로 적힌 제목만 남긴다 */
 export function coreTitle(raw, text) {
-  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(String(raw || '')); let best = '';
+  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(listTail(String(raw || ''))); let best = '';
   for (const l of String(text || '').split('\n')) { const s = flat(l); if (s.length >= 10 && s.length <= 70 && s.length > best.length && t.length >= s.length + 6 && t.includes(s) && /이벤트|퀴즈|경품|추첨|응모|증정|설문|만족도|챌린지|인증샷/.test(s)) best = s; }
   return best || t;
 }
