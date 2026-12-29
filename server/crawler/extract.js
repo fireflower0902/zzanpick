@@ -137,8 +137,11 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   }
   // 기간 줄에서 나온 마감 후보 중 오늘 이후의 가장 이른 날짜를 기본값으로 (지난 날짜는 '종료 의심')
   const today = ymd(now);
-  const future = out.candidates.deadline.filter(c => c.value >= today).sort((a, b) => a.value.localeCompare(b.value));
-  const pick = future[0] || out.candidates.deadline[0];
+  // 제목에 '행사기간 12-29 ~ 01-04'가 적혀 있으면 그것이 마감일이다 (댓글이나 이전·다음 글의 날짜보다 우선)
+  const span = title.match(/\d{1,2}\s*[.\-\/월]\s*\d{1,2}[.일\s]*(\([^)]*\)\s*)?[~∼～]\s*(20\d\d\s*[.\-\/년]\s*)?\d{1,2}\s*[.\-\/월]\s*\d{1,2}/) ? findDates(title, now) : [], named = span.length > 1 && span.at(-1) >= span[0] ? { value: span.at(-1), line: snippet(title), start: span[0] } : null;
+  const starts = new Set(out.candidates.deadline.map(c => c.start !== c.value && c.start).filter(Boolean)); // 다른 줄에 적힌 기간의 시작일만 따로 적힌 줄은 마감일이 아니다
+  const future = named ? [named].filter(c => c.value >= today) : out.candidates.deadline.filter(c => c.value >= today && (c.start || !starts.has(c.value) || /까지|마감/.test(c.line))).sort((a, b) => a.value.localeCompare(b.value));
+  const pick = future[0] || named || out.candidates.deadline[0];
   if (pick) { out.fields.deadline = pick.value; out.evidence.deadline = pick.line; }
   if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
 
@@ -226,9 +229,15 @@ export function findDates(line, now = new Date()) {
   return found;
 }
 
+/** 목록 제목 뒤에 붙은 '〔행사기간 〕 진행 중 이벤트 26. 12. 24 조회 8 추천 0' 같은 글자를 뗀다 */
+export function listTail(s) {
+  const cut = s.replace(/\s*[〔\[(【]\s*(행사|이벤트|참여|응모)\s*기간[^〕\])】]*[〕\])】].*$/, '').replace(/(\s+\d{1,3}){0,2}(\s+(20)?\d\d\s?[.\-]\s?\d{1,2}\s?[.\-]\s?\d{1,2}\.?)?\s+조회\s*수?\s*[:：]?\s*[\d,]+(\s*추천\s*수?\s*[\d,]+)?\s*$/, '').replace(/\s*\[\d{1,4}\]\s*$/, '').trim();
+  return cut.length >= 6 ? cut : s;
+}
+
 /** 목록에서 온 제목에 '4일 남음 … 22명 응모' 같은 글자가 붙어 있으면, 원본에 한 줄로 적힌 제목만 남긴다 */
 export function coreTitle(raw, text) {
-  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(String(raw || '')); let best = '';
+  const flat = s => s.replace(/\s+/g, ' ').trim(), t = flat(listTail(String(raw || ''))); let best = '';
   for (const l of String(text || '').split('\n')) { const s = flat(l); if (s.length >= 10 && s.length <= 70 && s.length > best.length && t.length >= s.length + 6 && t.includes(s) && /이벤트|퀴즈|경품|추첨|응모|증정|설문|만족도|챌린지|인증샷/.test(s)) best = s; }
   return best || t;
 }
