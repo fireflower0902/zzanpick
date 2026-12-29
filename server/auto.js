@@ -110,6 +110,7 @@ export function judge(e, r, today) {
   if (DUTY.test(text)) return no('당첨된 뒤 꼭 해야 할 일이 있음');
   if (!ASK.test(text)) return no('추첨·증정한다는 말이 없음');
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
+  if (/(실린|실리신|게재된|게재되신|소개된|채택된|채택되신)\s*(시민|독자|분|고객|회원|사연|후기|글)/.test(p.line)) return no('경품은 글이 실린 사람에게만 줌'); // 설문·퀴즈에 참여만 하면 주는 것처럼 보이지 않게
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
   if (d.day < today) return no('마감이 지남');
   const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : null, ann = r.fields.announce_date;
@@ -117,7 +118,7 @@ export function judge(e, r, today) {
 }
 
 /** 확인 대기를 사람이 볼 순서로 나눈다. good: 한두 칸만 채우면 올릴 만함, check: 조건을 읽어 봐야 함, skip: 올릴 것이 아닐 때가 많음 */
-const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남)/, GOOD = /^(다시 보니 )?(마감일이|경품이|제목이|원본을 글자로)/;
+const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남)/, GOOD = /^(다시 보니 )?(경품은 글이|마감일이|경품이|제목이|원본을 글자로)/;
 const LURE = /퀴즈|댓글|기프티콘|기프트콘|추첨|경품|설문|만족도|인증샷|소문내기|초성|투표|룰렛|소원|응모/, SELL = /상품명|인쇄|[1-9]\s?\+\s?1|세일|할인|특가|적립금|구매|분양|예식|시술|\d\s?%|테니스장|사물함|강당|추첨\s*신청|추첨제|로또|래플|체험단|정원\s*\d/;
 export function groupOf(e) {
   const t = `${e.raw_title || ''} ${e.title || ''}`, note = e.auto_note && e.auto_note[0] !== '{' ? e.auto_note : '';
