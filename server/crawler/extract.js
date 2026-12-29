@@ -102,7 +102,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
 export function bodyOf(lines, title) { const flat = s => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(title), i = t.length < 8 ? -1 : lines.findIndex((l, k) => k >= 3 && l.length <= title.length + 60 && flat(l).includes(t)); return i > 3 && lines.length - i >= 5 ? [...lines.slice(0, 3), ...lines.slice(i)] : lines; }
 /** 줄 단위로 기간·발표·인원·경품·조건을 찾고, 찾은 줄을 근거로 남긴다 (단위 테스트하기 쉽게 분리) */
 /** 표는 칸마다 줄이 끊긴다. '기간' 다음 줄의 날짜, '경품' 다음 줄의 이름, '대상' 다음 줄을 제목 칸에 이어 붙인다 */
-const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)?\\s*(${w})\\s*[\\])】]?\\s*[:：]?$`);
+const CELL = w => new RegExp(`^[^가-힣A-Za-z0-9]{0,3}(?:(?:이벤트|행사|응모|참여|접수|신청|모집|설문|조사|진행|퀴즈|캠페인)\\s*){0,2}(${w})\\s*[\\])】]?\\s*[:：]?$`);
 const C_DATE = CELL('기\\s*간|일\\s*정|마감일?|종료일|당첨자?\\s*발표일?|발표일?|추첨일'), C_TEXT = CELL('경\\s*품|당첨\\s*(경품|상품|선물|혜택)|증정\\s*(상품|선물)|대\\s*상|참여\\s*자격|응모\\s*자격'), DATEY = /^[\d\s.\-~–∼:()년월일시분화수목금토오전후정낮밤부터까지,\/]+$/;
 export function joinCells(text) {
   const L = text.split('\n').map(s => s.trim()).filter(s => s && !/^[:：]$/.test(s)), out = [];
@@ -127,7 +127,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
       continue;
     }
     // "당첨되신 분은 12/24까지 확인 댓글" 처럼 당첨 이후 절차의 날짜는 응모 마감이 아니다
-    const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
+    const afterWin = /당첨(되신|된|자는|자\s*확인|\s*확인)|수령|발송|배송|까지[^.]{0,12}(유지|공개|삭제)|(삭제|비공개)[^.]{0,8}(금지|않|마시|마세)/.test(line) && !/(응모|참여|이벤트)\s*기간/.test(line);
     // 적립금·쿠폰의 유효기간, 여행·연구·보관 기간도 응모 마감이 아니다
     const other = /(유효|사용|이용|적용|여행|투숙|연구|보유|보관|이용권|전시|공연|게시|수령)[^\s]{0,3}\s*(기간|기한|일정)/.test(line) && !/(응모|참여|이벤트|행사|신청|접수|모집|설문|투표)\s*(기간|마감|일정)/.test(line);
     if (KW_PERIOD.test(line) && !afterWin && !other) {
