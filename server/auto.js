@@ -1,7 +1,7 @@
 // 자동 게시: 주최 측 원본을 다시 읽어, 경품과 마감일이 글자로 적혀 있고 구매 조건이 없는 이벤트만 사람 없이 올린다. (docs/ADMIN.md)
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
-import { extractEvent, findDates, clean, coreTitle, bodyOf, yearsOld, postedOn, staleYears } from './crawler/extract.js'; export { bodyOf };
+import { extractEvent, findDates, clean, coreTitle, bodyOf, yearsOld, postedOn, staleYears, fullDate, longYear } from './crawler/extract.js'; export { bodyOf };
 import { COLLECTOR, TELLER } from './crawler/scout.js';
 import { likeness } from './events.js';
 
@@ -42,7 +42,7 @@ export function endOf(title, lines, today, hint = null) {
   return null;
 }
 /** '26.12.21 ~ 27.1.3' 처럼 두 자리 해가 붙은 날짜도 읽는다 */
-const days = (l, now) => findDates(l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-]|년)\s?(\d{1,2})\s?(?:[.\/-]|월)\s?(\d{1,2})(?!\d)/g, '$120$2.$4.$5'), now);
+const days = (l, now) => findDates(longYear(l), now);
 
 // ── 올리지 않을 것 ──
 const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증|(교체|장착|설치|시공|렌탈|개통)\s*(시|후|하신|완료|고객)(?!간)|[\d한두세네]\s*(본|개|매|장|박스|병|세트)\s*이상\s*(교체|구매|구입|주문)|구입\s*(시|후|고객|하신|금액)/;
@@ -112,7 +112,7 @@ export function judge(e, r, today) {
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
   if (/(실린|실리신|게재된|게재되신|소개된|채택된|채택되신)\s*(시민|독자|분|고객|회원|사연|후기|글)/.test(p.line)) return no('경품은 글이 실린 사람에게만 줌'); // 설문·퀴즈에 참여만 하면 주는 것처럼 보이지 않게
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
-  if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음'); if (!/20\d\d|['’]?\b\d\d\s?[.년]\s?\d{1,2}\s?[.월]\s?\d/.test(d.line) && staleYears(d.day, postedOn(lines, title))) return no('올린 지 오래된 글');
+  if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음'); if (!fullDate(d.line) && staleYears(d.day, postedOn(lines, title))) return no('올린 지 오래된 글');
   const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : null, ann = r.fields.announce_date;
   return { ok: true, why: null, f: { title, host: hostOf(e.host || r.fields.host, page, e.spot_name), benefit: p.name, deadline: d.day, winners: w, announce_date: ann && ann >= d.day && ann <= plus(d.day, 90) ? ann : null, method: r.fields.method || (/추첨/.test(text) ? '추첨' : '기타'), conditions: (r.conditions || []).map(c => c.name).join(',') || null }, proof: { 경품: clean(p.line).slice(0, 120), 마감: clean(d.line).slice(0, 120) } };
 }

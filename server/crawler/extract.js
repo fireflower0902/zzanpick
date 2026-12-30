@@ -119,7 +119,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   const own = title.replace(/\s+[|:\-–]\s+[^|:\-–]{1,20}$/, ''), body = /이벤트|퀴즈|추첨|응모|경품|증정/.test(own) ? bodyOf(lines, own) : lines; // 인원·경품·방식은 메뉴와 옆 배너를 빼고 찾는다
   const seen = new Set();
   for (const line of lines) {
-    const dates = findDates(line, now);
+    const dates = findDates(longYear(line), now);
     if (!dates.length) continue;
     const short = snippet(line);
     if (KW_ANN.test(line) && !KW_PERIOD.test(line.replace(/발표.*/, ''))) {
@@ -144,7 +144,7 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   const pick = future[0] || named || out.candidates.deadline[0];
   if (pick) { out.fields.deadline = pick.value; out.evidence.deadline = pick.line; }
   // 해가 안 적힌 글은 요일로 지난 회차인지 본다. 마감일 줄이나 글 안에 요즘 연도가 적혀 있으면 요일 쪽을 잘못 적은 것으로 보고 그대로 둔다
-  const old = pick && !/20\d\d|['’]?\b\d\d\s?[.년]\s?\d{1,2}\s?[.월]\s?\d/.test(pick.line) ? yearsOld(lines, pick.value) || staleYears(pick.value, postedOn(lines, own)) : 0;
+  const old = !pick ? 0 : (!/20\d\d|['’]?\b\d\d\s?[.년]\s?\d{1,2}\s?[.월]\s?\d/.test(pick.line) && yearsOld(lines, pick.value)) || (!fullDate(pick.line) && staleYears(pick.value, postedOn(lines, own))) || 0;
   if (old) { out.fields.deadline = String(+pick.value.slice(0, 4) - old) + pick.value.slice(4); if (out.fields.announce_date >= pick.value) out.fields.announce_date = String(+out.fields.announce_date.slice(0, 4) - old) + out.fields.announce_date.slice(4); out.notes.push({ level: 'warn', text: '적힌 요일이나 글을 올린 날이 올해와 맞지 않아요. 지난해 글일 수 있어요.' }); }
   if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
 
@@ -250,11 +250,15 @@ export function yearsOld(lines, deadline) {
 export function postedOn(lines, title = '') {
   const flat = s => String(s).toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(title), LABEL = /(작성|등록|게시|입력)\s*(일자?|일시|날짜)/;
   const read = l => { if (!l || l.length > 80 || /[~∼～]/.test(l)) return null; const m = l.match(/(?<![\d.\-\/])(?:20)?(2\d)\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})(?!\d)/); return m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? `20${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : null; };
-  const from = t.length < 8 ? -1 : lines.findLastIndex((l, k) => l.length <= title.length + 40 && flat(l).includes(t) && lines.slice(k, k + 7).some(x => read(x))), near = from < 0 ? lines : lines.slice(from, from + 12);
+  const from = t.length < 8 ? -1 : lines.findLastIndex((l, k) => l.length <= title.length + 40 && (flat(l).includes(t) || (flat(l).length >= 10 && flat(l).length >= t.length * .6 && t.startsWith(flat(l)))) && lines.slice(k, k + 7).some(x => read(x))), near = from < 0 ? lines : lines.slice(from, from + 12);
   for (let i = 0; i < near.length; i++) if (LABEL.test(near[i])) { const d = read(near[i]) || (near[i].length <= 12 && read(near[i + 1])); if (d) return d; }
   if (from >= 0) for (const l of lines.slice(from + 1, from + 7)) { const d = l.length <= 50 && !/기간|마감|까지|발표|일정/.test(l) && read(l); if (d) return d; }
   return null;
 }
+/** '26.12.21 ~ 27.1.3' 처럼 두 자리로 적힌 해를 네 자리로 바꾼다 */
+export const longYear = l => l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-]|년)\s?(\d{1,2})\s?(?:[.\/-]|월)\s?(\d{1,2})(?!\d)/g, '$120$2.$4.$5');
+/** 해·달·날이 이어서 적힌 줄인지. '2026 ○○ 이벤트 (2.24~3.06)'처럼 이름에만 있는 해는 마감일의 해가 아니다 */
+export const fullDate = s => /(20\d\d|(?<![\d.\-\/])['’]?2\d)\s?[.\-\/년]\s?\d{1,2}\s?[.\-\/월]\s?\d/.test(s);
 /** 연도 없는 마감일은 글을 올린 날 뒤로 처음 오는 그 날짜다. 몇 해 앞당겨야 하는지 돌려준다 (올해가 맞으면 0) */
 export function staleYears(deadline, posted) { if (!deadline || !posted || posted > deadline) return 0; let n = 0; while (n < 9 && `${+deadline.slice(0, 4) - n - 1}${deadline.slice(4)}` >= posted) n++; return n; }
 
