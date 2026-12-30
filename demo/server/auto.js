@@ -1,7 +1,7 @@
 // 자동 게시: 주최 측 원본을 다시 읽어, 경품과 마감일이 글자로 적혀 있고 구매 조건이 없는 이벤트만 사람 없이 올린다. (docs/ADMIN.md)
 // 조금이라도 애매하면 올리지 않고 확인 대기에 그대로 둔다. 올린 것은 매일 다시 읽어 끝났거나 내용이 달라졌으면 내린다.
 import { db } from './db.js';
-import { extractEvent, findDates, clean, coreTitle, bodyOf, yearsOld } from './crawler/extract.js'; export { bodyOf };
+import { extractEvent, findDates, clean, coreTitle, bodyOf, yearsOld, postedOn, staleYears, fullDate, longYear } from './crawler/extract.js'; export { bodyOf };
 import { COLLECTOR, TELLER } from './crawler/scout.js';
 import { likeness } from './events.js';
 
@@ -42,7 +42,7 @@ export function endOf(title, lines, today, hint = null) {
   return null;
 }
 /** '26.12.21 ~ 27.1.3' 처럼 두 자리 해가 붙은 날짜도 읽는다 */
-const days = (l, now) => findDates(l.replace(/(^|[^\d.\/-])['’]?(2\d)\s?([.\/-]|년)\s?(\d{1,2})\s?(?:[.\/-]|월)\s?(\d{1,2})(?!\d)/g, '$120$2.$4.$5'), now);
+const days = (l, now) => findDates(longYear(l), now);
 
 // ── 올리지 않을 것 ──
 const BUY = /구매\s*(시|후|고객|금액|인증|자|하신|한\s|완료|확정|건)|결제\s*(시|후|고객|금액|하신|한\s|완료)|주문\s*(시|후|고객|하신|한\s|완료)|예매\s*(시|후|고객|자|하신)|이용\s*금액|\d\s*만?\s*원\s*이상|투숙|정기\s*구독|유료\s*(회원|가입)|계약\s*(시|고객|하신)|수강\s*(신청|등록)|(상담|예약)\s*(시|후|완료|고객|신청)|영수증|(교체|장착|설치|시공|렌탈|개통)\s*(시|후|하신|완료|고객)(?!간)|[\d한두세네]\s*(본|개|매|장|박스|병|세트)\s*이상\s*(교체|구매|구입|주문)|구입\s*(시|후|고객|하신|금액)/;
@@ -112,13 +112,13 @@ export function judge(e, r, today) {
   const body = bodyOf(real, title), p = prizeOf(title, body); if (!p) return no('경품이 분명하지 않음');
   if (/(실린|실리신|게재된|게재되신|소개된|채택된|채택되신)\s*(시민|독자|분|고객|회원|사연|후기|글)/.test(p.line)) return no('경품은 글이 실린 사람에게만 줌'); // 설문·퀴즈에 참여만 하면 주는 것처럼 보이지 않게
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
-  if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음');
+  if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음'); if (!fullDate(d.line) && staleYears(d.day, postedOn(lines, title))) return no('올린 지 오래된 글');
   const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : null, ann = r.fields.announce_date;
   return { ok: true, why: null, f: { title, host: hostOf(e.host || r.fields.host, page, e.spot_name), benefit: p.name, deadline: d.day, winners: w, announce_date: ann && ann >= d.day && ann <= plus(d.day, 90) ? ann : null, method: r.fields.method || (/추첨/.test(text) ? '추첨' : '기타'), conditions: (r.conditions || []).map(c => c.name).join(',') || null }, proof: { 경품: clean(p.line).slice(0, 120), 마감: clean(d.line).slice(0, 120) } };
 }
 
 /** 확인 대기를 사람이 볼 순서로 나눈다. good: 한두 칸만 채우면 올릴 만함, check: 조건을 읽어 봐야 함, skip: 올릴 것이 아닐 때가 많음 */
-const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남)/, GOOD = /^(다시 보니 )?(경품은 글이|마감일이|경품이|제목이|원본을 글자로)/;
+const SKIP = /^(다시 보니 )?(뉴스 기사|게임 안|학교 안|다른 곳의|주최 측|올리지 않는|금융 상품|끝났다고|강의를|공모전|마감이 지남|올린 지)/, GOOD = /^(다시 보니 )?(경품은 글이|마감일이|경품이|제목이|원본을 글자로)/;
 const LURE = /퀴즈|댓글|기프티콘|기프트콘|추첨|경품|설문|만족도|인증샷|소문내기|초성|투표|룰렛|소원|응모/, SELL = /상품명|인쇄|[1-9]\s?\+\s?1|세일|할인|특가|적립금|구매|분양|예식|시술|\d\s?%|테니스장|사물함|강당|추첨\s*신청|추첨제|로또|래플|체험단|정원\s*\d/;
 export function groupOf(e) {
   const t = `${e.raw_title || ''} ${e.title || ''}`, note = e.auto_note && e.auto_note[0] !== '{' ? e.auto_note : '';
@@ -130,7 +130,7 @@ export function groupOf(e) {
 }
 
 /** 주최 측이 아니라 이벤트를 모아 두는 곳·커뮤니티·기사: 읽지도 올리지도 않는다 */
-const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io/i;
+const AGGREGATOR = /eventhouse|event-?(yu|you|pick|mania|zone\.kr)|freeticket|supertoday|thinkcontest|wevity|allcon|campuspick|linkareer|ppomppu|ruliweb|clien|fmkorea|dealbada|quasarzone|arca\.live|dcinside|theqoo|instiz|cafe\.(naver|daum)|tistory\.com|github\.io/i;
 const log = (act, target) => db.prepare('INSERT INTO admin_logs (who, act, target) VALUES (?,?,?)').run('자동 게시', act, String(target).slice(0, 200));
 // 네이버 블로그는 글자가 있는 모바일 주소로 읽는다 (고객에게 보여 주는 주소는 그대로)
 const readable = u => u.replace(/^https?:\/\/blog\.naver\.com\//, 'https://m.blog.naver.com/');

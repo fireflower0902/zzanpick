@@ -1,7 +1,7 @@
 // 이벤트 지도: 이벤트가 '올라오는 곳'을 기억하고, 그 자리만 정기적으로 본다. (docs/SOURCES.md 13장)
 // 자라는 길: 확인 대기·게시된 이벤트의 원본, 뽐뿌 글 속 주최 측 주소, 운영자가 카페 등에서 보고 넣은 주소, 게시판을 찾은 사이트의 유관기관
 import { db } from '../db.js';
-import { accountOf, isOwnSite, scout, junk, hollow } from './scout.js';
+import { accountOf, isOwnSite, scout, junk, hollow, VICE } from './scout.js';
 import { cleanLink } from './watch.js';
 import { robotsAllows, USER_AGENT, sleep, root, strike, refused, unverified } from './fetch.js';
 import { readCapped, decode } from './extract.js';
@@ -42,6 +42,7 @@ export function gradeOf(b, today) { const ev = eventOnly(b); if (b.latest && b.l
 export function saveScout(key, r, today, { src = null, name = null, url = null } = {}) {
   key = siteKey(key); const nm = name || r.name || null; if (r.status === 'board' && junk(`${name || ''} ${r.name || ''}`, r.board)) r = { ...r, status: 'none', board: null };
   if (r.status === 'board' && hollow(r.board)) r = r.board.label === '첫 화면' ? { ...r, status: 'none', board: null } : { ...r, status: 'page', board: { ...r.board, n: 0, draw: 0, latest: null, sample: null } };
+  if (r.status === 'page' && VICE.test(`${name || ''} ${r.name || ''}`)) r = { ...r, status: 'none', board: null };
   put.run('site', key, nm, url || r.home || `https://${key}/`, 'todo', null, 0, src, null);
   const old = db.prepare("SELECT id, status FROM spots WHERE ch = 'site' AND key = ?").get(key), b = r.board, now = new Date().toISOString();
   if (old.status === 'page' && ['fail', 'later'].includes(r.status)) db.prepare('UPDATE spots SET scouted_at = ? WHERE id = ?').run(now, old.id); // 메뉴를 확인한 곳은 한 번 안 열렸다고 지우지 않는다

@@ -2,7 +2,7 @@
 // 커뮤니티를 거치지 않으므로 처음부터 원본 주소를 가진다. 게시는 여전히 운영자가 확인한 뒤에만 한다. (docs/ADMIN.md)
 import { createHash } from '../../shim/crypto.js';
 import { db } from '../db.js';
-import { extractEvent, findDates, coreTitle, assertPublicHost, readCapped, decode, clean, FORBID } from './extract.js';
+import { extractEvent, findDates, coreTitle, assertPublicHost, readCapped, decode, clean, FORBID, postedOn, staleYears } from './extract.js';
 import { robotsAllows, USER_AGENT, sleep, turn } from './fetch.js';
 
 const EVENT_WORD = /이벤트|응모|경품|퀴즈|당첨|추첨|선착순|기프티콘|챌린지|서포터즈|event|promotion/i;
@@ -45,7 +45,8 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   const period = fallbackTitle.match(/\d{2,4}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\)\s*)?([~–-]\s*(\d{2,4}[.\-/]\s?)?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\))?)?/)?.[0];
   if (period) { const end = findDates(period).at(-1) || null, range = /\d\D{0,8}[~–]|\d\s+-|-\s+\d/.test(period); /* 날짜 하나뿐이고 지났으면 작성일이다. 원본에서 읽은 날짜가 지났는데 목록의 기간이 남았으면 목록을 따른다 */ if (end && (end >= today ? !f.deadline || f.deadline < today : !f.deadline && range)) { f.deadline = end; by = period; } fallbackTitle = fallbackTitle.replace(period, ' ').replace(/\s*대상\s*:.*$/, ''); }
   fallbackTitle = fallbackTitle.replace(/^\s*(D-?\s?(\d+|DAY)|NEW|진행\s?중)\s*/i, '').replace(/\(\s*새\s*창\s*\)/g, '').replace(/\s*(이벤트\s*상세\s*정보|자세히\s*보기|바로가기).*$/, '').trim();
-  const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) { f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; by = till; } // 제목의 (~12/31)
+  const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) { f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; by = till; // 제목의 (~12/31)
+    const old = f.deadline && !/20\d\d/.test(till) ? staleYears(f.deadline, postedOn(String(r.text || '').split('\n').map(s => s.trim()).filter(Boolean), fallbackTitle)) : 0; if (old) f.deadline = String(+f.deadline.slice(0, 4) - old) + f.deadline.slice(4); }
   if (oldTitle(whole, f.deadline, by)) return { url, status: 'over', text: '제목에 지난 연도가 적혀 있어요' };
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
   if (/^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(fallbackTitle) || /^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(f.title || '')) return { url, status: 'over', text: '제목에 끝났다고 적혀 있어요' };
