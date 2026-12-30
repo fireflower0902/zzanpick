@@ -90,6 +90,8 @@ const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설�
 
 /** '주최: ○○생명'처럼 적힌 이름이 이 사이트 이름과 다르면 남의 이벤트를 소개하는 글로 본다 */
 const byOther = (lines, site) => { const flat = s => s.toLowerCase().replace(/\(주\)|㈜|주식회사|[^0-9a-z가-힣]/g, ''); for (const l of lines) { const m = l.length <= 60 && l.match(/^\W{0,3}주최(?:사|자|기관)?\s*[:：]\s*([^,/·|(]{2,25})/); if (m && flat(m[1]).length >= 2 && !flat(site).includes(flat(m[1]))) return true; } return false; };
+/** 쇼핑몰 바닥글의 책임 안내('상거래의 책임은 구매자와 판매자에게 있습니다'): 이벤트의 구매 조건이 아니다 */
+const FOOTER = /(상거래|거래|상품\s*판매|통신판매)[^.]{0,60}(책임|당사자|중개)/;
 /** 원본(r = extractEvent 결과)을 보고 올려도 되는지 정한다 → { ok, why, f(고칠 값), proof(근거 문장) } */
 export function judge(e, r, today) {
   const no = why => ({ ok: false, why }); if (!r.ok || r.manual || !r.text) return no('원본을 글자로 읽을 수 없음');
@@ -104,7 +106,7 @@ export function judge(e, r, today) {
   if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|기프트콘|증정|만족도|설문|소문내기|인증샷|룰렛|챌린지|투표|댓글/.test(title)) return no('응모형이 아님');
   { const a = grams(title), b = grams(text); if ([...a].filter(x => b.has(x)).length < a.size * .8) return no('원본에 같은 제목이 없음'); }
   if (OVER.test(text)) return no('끝났다고 적혀 있음');
-  const buy = real.find(l => l.length <= 300 && BUY.test(l)); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
+  const buy = real.find(l => l.length <= 300 && BUY.test(l) && !(FOOTER.test(l) && !/이벤트|응모|참여|추첨|경품/.test(l))); if (buy || (r.conditions || []).some(c => c.name === '구매 조건')) return no('구매·예약 조건이 있을 수 있음');
   if (LIMIT.test(title) || /면허\s*번호|연회비|회비\s*(완납|납부)/.test(text) || real.some(l => l.length <= 200 && ((/대상|자격|참여|응모/.test(l) && LIMIT.test(l)) || (/대상/.test(l) && /이용\s*(후|하신|한|완료|고객|회원)|(방문|수강|참가)\s*(하신|한|완료|고객|회원)/.test(l))))) return no('참여 대상이 정해져 있음');
   if (real.some(l => /대상|방법|조건/.test(l) && MONEY.test(l))) return no('금융 상품');
   if (DUTY.test(text)) return no('당첨된 뒤 꼭 해야 할 일이 있음');
