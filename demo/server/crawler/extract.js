@@ -143,6 +143,9 @@ export function analyzeLines(out, lines, title = '', now = new Date()) {
   const future = named ? [named].filter(c => c.value >= today) : out.candidates.deadline.filter(c => c.value >= today && (c.start || !starts.has(c.value) || /까지|마감/.test(c.line))).sort((a, b) => a.value.localeCompare(b.value));
   const pick = future[0] || named || out.candidates.deadline[0];
   if (pick) { out.fields.deadline = pick.value; out.evidence.deadline = pick.line; }
+  // 해가 안 적힌 글은 요일로 지난 회차인지 본다. 마감일 줄이나 글 안에 요즘 연도가 적혀 있으면 요일 쪽을 잘못 적은 것으로 보고 그대로 둔다
+  const old = pick && !/20\d\d|['’]?\b\d\d\s?[.년]\s?\d{1,2}\s?[.월]\s?\d/.test(pick.line) ? yearsOld(lines, pick.value) : 0;
+  if (old) { out.fields.deadline = String(+pick.value.slice(0, 4) - old) + pick.value.slice(4); if (out.fields.announce_date >= pick.value) out.fields.announce_date = String(+out.fields.announce_date.slice(0, 4) - old) + out.fields.announce_date.slice(4); out.notes.push({ level: 'warn', text: '적힌 요일이 올해와 맞지 않아요. 지난해 글일 수 있어요.' }); }
   if (out.candidates.deadline.length && !future.length) out.notes.push({ level: 'warn', text: '찾은 마감일이 모두 지났어요. 종료된 이벤트일 수 있어요.' });
 
   // 당첨 인원
@@ -229,9 +232,25 @@ export function findDates(line, now = new Date()) {
   return found;
 }
 
+/**
+ * 해가 안 적힌 글이 지난 회차인지 요일로 가린다: '참여기간 12/29 - 1/4' 아래에 '발표 1/5 (목)'이 있는데 올해 1월 5일이 목요일이 아니면 지난 글이다.
+ * 같은 줄에 요즘 연도가 적혀 있으면 요일을 잘못 적은 것으로 본다. 마감일과 가까운 날짜(45일 안)의 요일이 하나도 맞지 않을 때만, 모두 맞는 해까지 몇 년 전인지 돌려준다. 아니면 0
+ */
+export function yearsOld(lines, deadline) {
+  if (!deadline) return 0; const end = Date.parse(deadline), Y = +deadline.slice(0, 4), md = new Map(), DAY = '일월화수목금토', at = (y, m, d) => new Date(Date.UTC(y, m - 1, d));
+  for (const l of lines) if (![...l.matchAll(/(?<!\d)(?:20)?(2\d)\s?[.\-\/년]\s?\d{1,2}\s?[.\-\/월]\s?\d/g)].some(m => 2001 + +m[1] >= Y)) for (const m of l.matchAll(/(20\d\d\s?[.\-\/년]\s?|['’]?\d\d\s?[.\-\/년]\s?)?(?<![\d.])(\d{1,2})\s?[.\/월]\s?(\d{1,2})\s?일?\s?\.?\s?[(\[]\s?([일월화수목금토])(?:요일)?\s?[)\]]/g)) {
+    const mo = +m[2], d = +m[3]; if (m[1] || mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    const y = [Y - 1, Y, Y + 1].find(v => Math.abs(at(v, mo, d) - end) <= 45 * 86400_000); if (y) md.set(`${mo}/${d}${m[4]}`, [y, mo, d, m[4]]);
+  }
+  const all = [...md.values()], fit = n => ([y, mo, d, w]) => DAY[at(y - n, mo, d).getUTCDay()] === w; if (!all.length || all.some(fit(0))) return 0;
+  return [1, 2, 3, 4, 5, 6].find(n => all.every(fit(n))) || 0;
+}
+
 /** 목록 제목 뒤에 붙은 '〔행사기간 〕 진행 중 이벤트 26. 12. 24 조회 8 추천 0' 같은 글자를 뗀다 */
 export function listTail(s) {
-  const cut = s.replace(/\s*[〔\[(【]\s*(행사|이벤트|참여|응모)\s*기간[^〕\])】]*[〕\])】].*$/, '').replace(/(\s+\d{1,3}){0,2}(\s+(20)?\d\d\s?[.\-]\s?\d{1,2}\s?[.\-]\s?\d{1,2}\.?)?\s+조회\s*수?\s*[:：]?\s*[\d,]+(\s*추천\s*수?\s*[\d,]+)?\s*$/, '').replace(/\s*\[\d{1,4}\]\s*$/, '').trim();
+  const cut = s.replace(/^\s*[01]\d-[0-3]\d\s+(?=\S)/, '') // 앞에 붙은 올린 날짜
+    .replace(/\s+이벤트\s*기간\s+(\d{2,4}[.\-]\s?\d{1,2}[.\-]\s?\d{1,2}\.?\s+)?\d{1,2}:\d\d(\s*~.*)?$/, '').replace(/\s*남은\s*시간\s*[:：].*$/, '').replace(/\s+\d{1,2}:\d\d:\d\d$/, '') // 뒤에 붙은 기간·남은 시간·올린 시각
+    .replace(/\s*[〔\[(【]\s*(행사|이벤트|참여|응모)\s*기간[^〕\])】]*[〕\])】].*$/, '').replace(/(\s+\d{1,3}){0,2}(\s+(20)?\d\d\s?[.\-]\s?\d{1,2}\s?[.\-]\s?\d{1,2}\.?)?\s+조회\s*수?\s*[:：]?\s*[\d,]+(\s*추천\s*수?\s*[\d,]+)?\s*$/, '').replace(/\s*\[\d{1,4}\]\s*$/, '').trim();
   return cut.length >= 6 ? cut : s;
 }
 
