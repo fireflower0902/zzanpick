@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { join, dirname, extname, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, randomInt } from 'node:crypto';
+import './guard.js';
 
 await loadEnv();
 const { db, prep } = await import('./db.js');
