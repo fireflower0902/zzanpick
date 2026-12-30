@@ -23,6 +23,11 @@ export const EVERY_HOURS = 6;    // 손으로 등록한 페이지는 6시간에 
 const norm = u => { const x = new URL(String(u).replace(/;jsessionid=[^?#]*/i, '')); if (!/^#[!/]/.test(x.hash)) x.hash = ''; const yt = /(^|\.)(youtube\.com|youtu\.be)$/.test(x.hostname); for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid|igsh|gclid)/.test(k) || (yt && k === 'si')) x.searchParams.delete(k); return x.href; };
 export const cleanLink = u => { try { const x = norm(String(u).trim()); return /^https?:/.test(x) ? x : null; } catch { return null; } };
 
+/** '[2021년] … (~03/15까지)': 제목에는 지난 연도가 있고 마감일에는 연도가 없으면 지난 글이다. 바로 전 해는 연말 이벤트일 수 있어 그대로 둔다 */
+export function oldTitle(title, deadline, by) {
+  const y = [...String(title).matchAll(/(?<!\d)20[12]\d(?!\d|\s?(원|명|개|점|캐시|포인트))/g)].map(m => +m[0]);
+  return !!(deadline && y.length && Math.max(...y) < +deadline.slice(0, 4) - 1 && !/(20)?\d\d\s?[.\-\/년]\s?\d{1,2}\s?[.\-\/월]\s?\d/.test(by || ''));
+}
 /** 링크 하나를 읽어 확인 대기에 넣는다 */
 export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { onlyDraw = false, sure = false, dated = false } = {}) {
   const url = cleanLink(rawUrl);
@@ -36,10 +41,12 @@ export async function addCandidate(rawUrl, source, today, fallbackTitle = '', { 
   dup = known(link); if (dup) return { url, status: 'dup', text: `이미 있어요 #${dup.id} ${dup.title}` };
   if (!r.ok && !r.manual) return { url, status: 'fail', text: r.notes[0]?.text || '읽지 못했어요' };
   // 목록 글자에 붙은 'D-07', '2026-12-01 ~ 2026-12-31'은 제목에서 떼고, 기간은 마감일로 쓴다
+  let by = r.evidence?.deadline || ''; const whole = `${fallbackTitle} ${f.title || ''}`;
   const period = fallbackTitle.match(/\d{2,4}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\)\s*)?([~–-]\s*(\d{2,4}[.\-/]\s?)?\d{1,2}[.\-/]\s?\d{1,2}[.\s]*(\([^)]*\))?)?/)?.[0];
-  if (period) { const end = findDates(period).at(-1) || null, range = /\d\D{0,8}[~–]|\d\s+-|-\s+\d/.test(period); /* 날짜 하나뿐이고 지났으면 작성일이다. 원본에서 읽은 날짜가 지났는데 목록의 기간이 남았으면 목록을 따른다 */ if (end && (end >= today ? !f.deadline || f.deadline < today : !f.deadline && range)) f.deadline = end; fallbackTitle = fallbackTitle.replace(period, ' ').replace(/\s*대상\s*:.*$/, ''); }
+  if (period) { const end = findDates(period).at(-1) || null, range = /\d\D{0,8}[~–]|\d\s+-|-\s+\d/.test(period); /* 날짜 하나뿐이고 지났으면 작성일이다. 원본에서 읽은 날짜가 지났는데 목록의 기간이 남았으면 목록을 따른다 */ if (end && (end >= today ? !f.deadline || f.deadline < today : !f.deadline && range)) { f.deadline = end; by = period; } fallbackTitle = fallbackTitle.replace(period, ' ').replace(/\s*대상\s*:.*$/, ''); }
   fallbackTitle = fallbackTitle.replace(/^\s*(D-?\s?(\d+|DAY)|NEW|진행\s?중)\s*/i, '').replace(/\(\s*새\s*창\s*\)/g, '').replace(/\s*(이벤트\s*상세\s*정보|자세히\s*보기|바로가기).*$/, '').trim();
-  const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; // 제목의 (~12/31)
+  const till = !f.deadline && fallbackTitle.match(/[~∼–]\s*(20\d\d\s?[.\-\/]\s?)?\d{1,2}\s?[.\/월]\s?\d{1,2}(?!\d)/)?.[0]; if (till) { f.deadline = findDates(till, new Date(today + 'T03:00:00Z')).at(-1) || null; by = till; } // 제목의 (~12/31)
+  if (oldTitle(whole, f.deadline, by)) return { url, status: 'over', text: '제목에 지난 연도가 적혀 있어요' };
   if (f.deadline && f.deadline < today) return { url, status: 'over', text: `마감이 지났어요 (${f.deadline})` };
   if (/^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(fallbackTitle) || /^\W{0,3}[\[(【<]\s*(이벤트\s*)?(마감|종료|완료)\s*[\])】>]/.test(f.title || '')) return { url, status: 'over', text: '제목에 끝났다고 적혀 있어요' };
   const title = (coreTitle(fallbackTitle, r.text) || f.title || `${f.host || '이벤트'} (제목 확인 필요)`).slice(0, 80);
