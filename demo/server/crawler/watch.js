@@ -76,7 +76,7 @@ export function sureDraw(title, r, today) {
 export function named(title, today) {
   if (title.length < 10 || NOT_PRIZE.test(title) || !/이벤트|(?<!스)퀴즈|경품|추첨|응모|증정|인증샷|기프티콘/.test(title)) return false;
   if (/당첨|결과|후기|현황|대기|명단|참여합니다|문학|응모원서|퀴즈\s*(쇼|대회)|구장|수영|할인|무이자|구매|강좌|강습|정답|종료|마감|입주|게시판|이전\s*페이지|(하기|보기|신청|확인|안내\s*문)\s*$|축제\s*개최|성료|개최\s*$/.test(title)) return false;
-  const y = title.match(/20\d\d/g), m = title.match(/(?:^|[^\d])(\d{1,2})\s?월/), now = +today.slice(5, 7); if (y && !y.includes(today.slice(0, 4)) && !y.includes(String(+today.slice(0, 4) + 1))) return false;
+  const y = title.match(/20\d\d/g), m = title.match(/(?:^|[^\d])(\d{1,2})\s?월/), now = +today.slice(5, 7); if (y && !y.includes(today.slice(0, 4)) && !y.includes(String(+today.slice(0, 4) + 1)) && !(now === 1 && y.includes(String(+today.slice(0, 4) - 1)))) return false; // 1월에는 지난 연말에 시작한 이벤트도 있다
   return !m || (now - +m[1] + 12) % 12 <= 1 || (+m[1] - now + 12) % 12 <= 2; // 지난 달 이전의 '3월 이벤트'는 뺀다
 }
 /** 응모형인지 할인·판매 행사인지. 근거가 있을 때만 'draw', 본문이 그림뿐이라 알 수 없으면 'unknown'(사람이 본다) */
@@ -176,7 +176,9 @@ export function linkDates(html, links, today) {
 /** 목록 글자에 적힌 기간의 끝날: '12/7 ~ 12/31', '(~1/15)', '2026.12.01 - 2026.12.31'. 없으면 null */
 export function openUntil(text, today) {
   const m = [...text.matchAll(/(?:[~∼～]|\d\s*(?:\([^)]*\))?\s*[–-](?=\s*20\d\d))\s*((?:20)?\d\d\s?[.\-\/년]\s?)?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})(?!\d)/g)].at(-1); if (!m || +m[2] > 12 || +m[2] < 1 || +m[3] > 31 || +m[3] < 1) return null;
-  const md = `${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; if (m[1]) return `20${m[1].replace(/\D/g, '').slice(-2)}-${md}`; const y = +today.slice(0, 4), a = `${y}-${md}`; return a < today && (Date.parse(today) - Date.parse(a)) / 864e5 > 200 ? `${y + 1}-${md}` : a; // 12월에 보는 '~1/15'는 내년
+  const md = `${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; if (m[1]) return `20${m[1].replace(/\D/g, '').slice(-2)}-${md}`; const y = +today.slice(0, 4), a = `${y}-${md}`; if (a < today) return (Date.parse(today) - Date.parse(a)) / 864e5 > 200 ? `${y + 1}-${md}` : a; // 12월에 보는 '~1/15'는 내년
+  const from = text.slice(0, m.index + 1).match(/(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})\D{0,8}$/), started = from && `${from[1].padStart(2, '0')}-${from[2].padStart(2, '0')}` <= today.slice(5); // 1월에 보는 '12/7 ~ 12/31'은 지난 연말, '1/1 ~ 12/31'은 올해
+  return !started && (Date.parse(today) - Date.parse(`${y - 1}-${md}`)) / 864e5 < 100 ? `${y - 1}-${md}` : a;
 }
 const DRAW_TITLE = /이벤트|퀴즈|경품|추첨|응모|기프티콘|댓글|소문내기/; // 공지와 섞인 게시판에서는 이런 제목만
 
