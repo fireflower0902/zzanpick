@@ -1,6 +1,6 @@
 // 찾아오기: 단서로 원본 찾기, 붙여넣어 담기, 공식 페이지 지켜보기, 수집 상태 (docs/ADMIN.md)
 import { $, api, esc, toast, act, ago, mem, hook, head } from './lib.js';
-const TABS = [['cafe', '카페에서 찾기'], ['web', '블로그·웹·스레드'], ['app', '앱에서 본 것'], ['paste', '붙여넣어 담기'], ['auto', '자동 게시'], ['map', '이벤트 지도'], ['pages', '지켜보는 게시판'], ['status', '수집 상태']];
+const TABS = [['cafe', '카페에서 찾기'], ['web', '블로그·웹·스레드'], ['app', '앱에서 본 것'], ['paste', '붙여넣어 담기'], ['auto', '자동 게시'], ['map', '이벤트 지도'], ['pages', '지켜보는 게시판'], ['youtube', '유튜브 채널'], ['status', '수집 상태']];
 const tool = (on, html) => { $('#main').innerHTML = `${head('찾아오기', '이벤트를 찾아 확인 대기에 넣어요. 기준에 맞는 것은 저절로 올라가고, 나머지는 보고 올려요.')}<nav class="tabs" aria-label="찾는 방법">${TABS.map(([k, l]) => `<a href="#/find/${k}" ${k === on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav><div class="tool">${html}</div>`; };
 const ST = { ok: '넣었어요', manual: '넣었어요', dup: '중복', over: '마감', sale: '할인 행사', maybe: '근거 부족', fail: '실패', bad: '형식 오류' };
 const resultRows = items => `<ul>${items.map(i => `<li class="${['ok', 'manual'].includes(i.status) ? '' : 'bad'}"><div><b>${ST[i.status]}</b> ${esc(i.text)}<br><span class="dim">${esc(i.url || '')}</span></div></li>`).join('')}</ul>`;
@@ -119,6 +119,19 @@ export async function mapTool(f = { ch: '', st: 'board', q: '', page: 0 }) {
   document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { mapTool({ ...f, page: +b.dataset.pg }); scrollTo(0, 0); });
   document.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { await api(`/admin/map/${b.dataset.mv}`, { body: { active: +b.dataset.on } }); mapTool(f); });
   document.querySelectorAll('[data-mb]').forEach(b => b.onclick = async () => { const u = prompt('이벤트가 올라오는 게시판 주소를 넣어 주세요', 'https://'); if (!u || u === 'https://') return; try { await api(`/admin/map/${b.dataset.mb}`, { body: { board: u } }); toast('등록했어요. 30분 안에 처음 확인해요'); mapTool(f); } catch (err) { toast(err.message); } });
+}
+// 유튜브 채널: 이벤트를 자주 여는 채널의 새 영상을 공식 API로 확인한다
+export async function ytTool() {
+  const y = await api('/admin/youtube');
+  tool('youtube', `<p class="dim">이벤트를 자주 여는 채널의 새 영상을 여섯 시간마다 확인해요. 영상 설명에 경품과 기간이 적혀 있으면 저절로 살펴보고, 기준에 맞는 것만 올려요. 커뮤니티 글은 유튜브가 공식으로 제공하지 않아 읽지 않아요.</p>
+    ${y.ready ? '' : '<p class="note error">.env에 YOUTUBE_API_KEY가 없어요. 키를 넣고 서버를 다시 켜 주세요.</p>'}${y.resting ? '<p class="note error">유튜브가 요청을 거절해 여섯 시간 쉬고 있어요.</p>' : ''}
+    <dl class="nums"><div><dt>확인하는 채널</dt><dd>${big(y.channels)}</dd></div><div><dt>오늘 쓴 점수</dt><dd>${big(y.spent)} / ${big(y.per_day)}</dd></div></dl>
+    <form class="row" id="yt-f"><input name="url" placeholder="채널 주소 (https://www.youtube.com/@이름)" aria-label="채널 주소" required><button class="btn act">채널 더하기</button><button class="btn ghost" type="button" id="yt-go">지금 확인</button></form>
+    <ul>${y.items.map(c => `<li class="${c.last_error ? 'bad' : ''}"><div><a href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener"><b>${esc(c.name || c.id)}</b></a> <span class="dim">${c.active ? (c.last_checked ? `${ago(c.last_checked)} 확인` : '아직 확인 전') : '멈춤'} · 찾은 이벤트 ${c.added}건${c.last_error ? ` · ${esc(c.last_error)}` : ''}</span></div><div class="actions"><button class="btn ghost sm" data-yt="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? '멈추기' : '다시 확인'}</button></div></li>`).join('') || '<li class="dim">등록한 채널이 없어요</li>'}</ul>
+    <p class="dim"><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube 서비스 약관</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a></p>`);
+  $('#yt-f').onsubmit = act(async e => { e.preventDefault(); const r = await api('/admin/youtube', { body: { url: e.target.url.value } }); toast(`${r.name} 채널을 더했어요`); ytTool(); });
+  $('#yt-go').onclick = act(async e => { e.target.disabled = true; e.target.textContent = '확인하는 중…'; try { const r = await api('/admin/youtube/check', { body: {} }); toast(`${r.looked}개 채널을 보고 ${r.added}건을 찾았어요`); } finally { hook.counts(); ytTool(); } });
+  document.querySelectorAll('[data-yt]').forEach(b => b.onclick = act(async () => { await api(`/admin/youtube/${b.dataset.yt}`, { body: { active: +b.dataset.on } }); ytTool(); }));
 }
 // 자동 게시: 켜고 끄기, 올린 근거, 올리지 않은 까닭
 export async function autoTool() {

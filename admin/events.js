@@ -1,6 +1,6 @@
 // 이벤트: 확인 대기 → 작성 → 예약·게시 → 고치기·내리기. 오른쪽에는 고객 화면을 그대로 띄운다 (docs/ADMIN.md)
 import { $, $$, api, esc, toast, act, ago, kst, kstInput, dday, mem, hook } from './lib.js';
-const SOURCE = { 'ppomppu:event2': '뽐뿌 이벤트', user: '사용자 제보', admin: '운영자가 씀', bulk: '링크로 담음', cafe: '카페 단서', web: '검색 단서', app: '앱 단서', watch: '공식 페이지', openlist: '공개 목록', gov24: '정부24' };
+const SOURCE = { 'ppomppu:event2': '뽐뿌 이벤트', user: '사용자 제보', admin: '운영자가 씀', bulk: '링크로 담음', cafe: '카페 단서', web: '검색 단서', app: '앱 단서', watch: '공식 페이지', openlist: '공개 목록', youtube: '유튜브 채널', gov24: '정부24' };
 const COMMUNITY = /ppomppu|ruliweb|clien|fmkorea|quasarzone|arca\.live|cafe\.naver|cafe\.daum/;
 const FIELDS = ['title', 'host', 'benefit', 'winners', 'method', 'deadline', 'announce_date', 'announce_url', 'summary'];
 const TABS = [['pending', '확인 대기'], ['draft', '작성 중'], ['scheduled', '예약'], ['live', '게시 중'], ['ended', '마감 지남'], ['rejected', '반려·내림']];
@@ -76,7 +76,7 @@ function initForm(item) {
   const f = { link: '', conditions: new Set(Array.isArray(item?.conditions) ? item.conditions : []), fields: {}, touched: false };
   const mine = item && ['approved', 'draft', 'scheduled'].includes(item.review);
   for (const k of FIELDS) { const v = item?.[k] == null ? '' : String(item[k]); f.fields[k] = { value: v, src: v ? mine ? 'saved' : 'comm' : 'none', evidence: '', comm: v }; }
-  if (item && !COMMUNITY.test(item.link) && (mine || ['user', 'bulk', 'watch', 'cafe', 'web', 'app', 'openlist'].includes(item.source))) f.link = item.link;
+  if (item && !COMMUNITY.test(item.link) && (mine || ['user', 'bulk', 'watch', 'cafe', 'web', 'app', 'openlist', 'youtube'].includes(item.source))) f.link = item.link;
   if (item?.source === 'admin' && !item.link) f.link = '';
   if (item && !mine) Object.assign(f.fields.summary, { value: '', src: 'none', comm: '' }); // 한 줄 설명은 우리 말로 새로 쓴다. 글 요약은 '발견한 글'에서만 보여 준다
   return f;

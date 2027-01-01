@@ -13,6 +13,7 @@ import { learn, channelOf, growMap, mapStats, mapList } from './crawler/spots.js
 import { PAGES } from './crawler/pages.js';
 import { OPENLIST, runOpenList } from './crawler/openlist.js';
 import { find, findPlaces } from './find.js';
+import { ytStats, addChannel, runYoutube } from './crawler/youtube.js';
 import { robotsAllows, USER_AGENT, sleep } from './crawler/fetch.js';
 import { autoStats, groupOf, runAuto, setting } from './auto.js';
 
@@ -142,6 +143,11 @@ export function registerAdmin({ route, need, addPoints, POINTS, today, runCrawl,
     if (body.active != null) db.prepare('UPDATE watch_pages SET active = ? WHERE spot_id = ?').run(body.active ? 1 : 0, s.id);
     return { ok: true };
   });
+  // ── 유튜브 채널 ── 이벤트를 자주 여는 채널만 골라 공식 API로 확인한다
+  admin('GET', '/api/admin/youtube', () => ytStats());
+  admin('POST', '/api/admin/youtube', async ({ body }) => { try { return await addChannel(body.url || ''); } catch (e) { need(false, 400, e.message); } });
+  admin('POST', '/api/admin/youtube/check', async () => { const r = await runYoutube(today(), { limit: 60 }); need(!r.skipped, 409, '키가 없거나 이미 확인하는 중이에요'); return r; });
+  admin('POST', '/api/admin/youtube/:id', ({ params, body }) => { db.prepare('UPDATE yt_channels SET active = ?, last_error = NULL WHERE id = ?').run(body.active ? 1 : 0, params.id); return { ok: true }; });
   // ── 자동 게시 ── 켜고 끄기, 지금 한 번 돌리기
   admin('GET', '/api/admin/auto', () => ({ ...autoStats(today()), items: db.prepare(`SELECT id, title, host, benefit, deadline, link, reviewed_at, hidden, auto_note FROM events WHERE auto = 1 AND review = 'approved' AND deadline >= ? ORDER BY reviewed_at DESC LIMIT 60`).all(today()).map(e => ({ ...e, auto_note: undefined, proof: JSON.parse(e.auto_note || '{}') })) }));
   admin('POST', '/api/admin/auto', async ({ body, who }) => { if ('on' in body) { setting.set('auto_publish', body.on ? '1' : '0'); log(who.name, body.on ? '자동 게시 켬' : '자동 게시 끔'); return autoStats(today()); } const r = await runAuto(today(), { limit: 20 }); need(!r.skipped, 409, '꺼져 있거나 이미 살펴보는 중이에요'); return { looked: r.looked || 0, posted: r.posted }; });

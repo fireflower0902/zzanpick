@@ -241,6 +241,7 @@ export async function viewEvent(id) {
     ['걸리는 시간', e.sec == null ? '아직 몰라요' : e.time_measured ? `${secText(e.sec)} 안에 <small>${e.time_samples}명 중 4분의 3이 끝낸 시간</small>` : `약 ${secText(e.sec)} <small>할 일을 보고 어림한 시간</small>`],
   ];
   if (e.source === 'openlist') facts.push(['찾은 곳', '<a class="lk" href="https://maldives7700-commits.github.io/" target="_blank" rel="noopener">공공기관 경품 이벤트 모음</a>']); // 이 목록은 출처 링크를 남기는 조건으로 쓸 수 있다
+  if (e.video_title) facts.push(['영상 제목', `<a class="lk" href="${safeUrl(e.link)}" target="_blank" rel="noopener">${esc(e.video_title)}</a> <small>YouTube</small>`]); // 유튜브에서 받은 제목은 고치지 않고 보여 준다
   const P = e.score.parts, name = e.benefit || e.title, dates = [e.deadline && !over && { id: `deadline-${id}-${e.deadline}`, day: e.deadline, title: `[응모 마감] ${name}`, note: e.title, url: e.link, early: true }, e.announce_date && e.announce_date >= today && { id: `announce-${id}-${e.announce_date}`, day: e.announce_date, title: `[당첨 발표] ${name}`, note: e.title, url: e.announce_url || e.link }].filter(Boolean);
   $view.innerHTML = `<div class="ed-h pz-${e.prizes?.[0] || 'gift'}"><a href="#/events" class="back" id="back">‹ 응모</a>
     ${prizeIcon(e.prizes?.[0], 60)}<span class="ev-top"><b class="dd ${dd.cls}">${e.removed ? '내려간 이벤트' : dd.label}</b><span>${labelOf(M.platforms, e.platform)}${e.host ? ` · ${esc(e.host)}` : ''}</span></span>
@@ -258,6 +259,7 @@ export async function viewEvent(id) {
     <details class="why"><summary>짠픽 추천 점수 <b class="num">${e.score.total}</b></summary><div>${[['시간이 적게 들어요', P.time, 40], ['많이 뽑아요', P.win, 30], ['가입·구매 부담이 없어요', P.burden, 20], ['정보가 충분해요', P.info, 10]].map(([l, v, m]) => `<p><span>${l}</span><span class="num">${v} / ${m}</span></p>`).join('')}<p class="dim">당첨 확률이 아니에요. 광고비를 받아도 점수에 넣지 않아요.</p></div></details>
     <p class="meta-l">${e.today_visits >= 3 ? `오늘 ${e.today_visits}명이 보러 갔어요 · ` : ''}${e.reviewed_at ? `${e.auto ? '원본에서 자동으로 확인' : '원본 확인'} ${ago(e.reviewed_at)}` : ''}${e.reporter ? ` · 제보 ${esc(e.reporter)}` : ''}</p>
     ${e.review === 'approved' ? `<div class="two"><button class="link-btn" id="fix">내용이 달라요</button><button class="link-btn" id="rep">신고</button><button class="link-btn" id="shr">공유</button>${dates.length ? '<button class="link-btn" id="cal">휴대폰 달력에 넣기</button>' : ''}</div>` : ''}
+    ${e.video_title ? '<p class="meta-l">유튜브 영상 설명에서 확인한 이벤트예요. <a class="lk" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube 서비스 약관</a> · <a class="lk" href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a></p>' : ''}
     ${similar.length ? `<section class="sec"><h2>비슷한 이벤트</h2><div class="card evs" id="sim">${similar.map(x => eventRow(x, today)).join('')}</div></section>` : ''}
     <div class="cta"><button class="bm big ${e.my_status ? 'on' : ''}" id="st2" aria-label="${e.my_status ? '상태 바꾸기' : '응모함에 담기'}">${BM}</button>
       ${over ? `<span class="btn off">${e.removed ? '지금은 볼 수 없어요' : '마감됐어요'}</span>` : `<a class="btn" id="go" href="${safeUrl(e.link)}" target="_blank" rel="noopener">${e.my_status && e.my_status !== 'saved' ? '원본 다시 보기' : '원본에서 응모하기'}</a>`}</div>`;

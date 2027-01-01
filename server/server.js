@@ -16,6 +16,7 @@ const { runWatch } = await import('./crawler/watch.js');
 const { growMap, traceOne } = await import('./crawler/spots.js');
 const { refreshAppStores } = await import('./crawler/app-stores.js');
 const { runOpenList } = await import('./crawler/openlist.js');
+const { runYoutube } = await import('./crawler/youtube.js');
 const { runAuto, recheckAuto, sweep } = await import('./auto.js');
 const { registerAdmin, startAdmin, movedAdmin } = await import('./admin.js');
 const { registerEvents } = await import('./events.js');
@@ -519,6 +520,7 @@ server.listen(PORT, () => {
   if (count === 0) runCrawl().catch(console.error);
   if (CRAWL_MIN > 0) { const list = () => runOpenList(today()).catch(console.error); setTimeout(list, 5000); setInterval(list, 30 * 60_000); } // 하루 두 번만 실제로 읽는다
   if (CRAWL_MIN > 0) { const watch = () => runWatch(today()).catch(console.error); setTimeout(watch, 20_000); setInterval(watch, 30 * 60_000); } // 페이지마다 정한 간격(6·12·48시간)에 한 번
+  if (CRAWL_MIN > 0) { const yt = () => runYoutube(today()).catch(console.error); setTimeout(yt, 90_000); setInterval(yt, 60 * 60_000); } // 이벤트를 자주 여는 유튜브 채널 (채널마다 여섯 시간에 한 번, 키가 있을 때만)
   if (CRAWL_MIN > 0) { const grow = () => growMap(today()).catch(console.error); setTimeout(grow, 6 * 60_000); setInterval(grow, 15 * 60_000); setInterval(() => traceOne().catch(console.error), 60_000); } // 이벤트 지도 넓히기
   if (CRAWL_MIN > 0) { const auto = async () => { try { sweep(today()); await recheckAuto(today()); await runAuto(today()); } catch (e) { console.error('auto', e); } }; setTimeout(auto, 3 * 60_000); setInterval(auto, 20 * 60_000); } // 기준에 맞는 이벤트 저절로 올리기
   if (CRAWL_MIN > 0) { const stores = () => refreshAppStores().catch(console.error); setTimeout(stores, 9 * 60_000); setInterval(stores, 6 * 3600_000); } // 앱테크 앱의 스토어 평점·다운로드 수 (앱마다 일주일에 한 번)

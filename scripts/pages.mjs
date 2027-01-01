@@ -11,7 +11,7 @@ const tmp = join(mkdtempSync(join(tmpdir(), 'jjanpick-')), 'base.db'), src = new
 process.env.DB_PATH = tmp; process.env.DEMO_SEED = '0'; const { db } = await import('../server/db.js'), { indexMenus } = await import('../server/zone.js');
 const KEEP = new Set(['apps', 'deals', 'events', 'places', 'place_menus']); db.exec('PRAGMA foreign_keys = OFF');
 for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()) if (!KEEP.has(name)) db.exec(`DELETE FROM ${name}`);
-db.exec(`DELETE FROM events WHERE review != 'approved' OR hidden = 1 OR created_by IS NOT NULL; UPDATE events SET found_link = NULL, found_urls = NULL, raw_title = NULL, reject_reason = NULL, auto_note = NULL;
+db.exec(`DELETE FROM events WHERE review != 'approved' OR hidden = 1 OR created_by IS NOT NULL OR source = 'youtube'; UPDATE events SET found_link = NULL, found_urls = NULL, raw_title = NULL, reject_reason = NULL, auto_note = NULL;
   DELETE FROM places WHERE source != 'gov' OR hidden = 1; UPDATE deals SET summary = NULL, raw_title = NULL; DELETE FROM deals WHERE posted_at < datetime('now', '-7 days')`);
 indexMenus(); const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c, left = [...KEEP].map(t => `${t} ${n(t)}`).join(', '); if (n('users')) throw new Error('회원 자료가 남아 있어요');
 db.exec('PRAGMA journal_mode = DELETE'); db.exec('VACUUM'); db.close();
