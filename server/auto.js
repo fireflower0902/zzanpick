@@ -44,12 +44,14 @@ export function prizeOf(title, lines) {
 
 // ── 마감일 ──
 const PERIOD = /(응모|참여|이벤트|행사|신청|접수|설문|투표|조사|퀴즈|진행|모집)\s*(기간|마감|일정|일시)|^\W{0,4}기\s*간|기간\s*[:：]|마감일?\s*[:：]/, UNTIL = /까지/, NOT_END = /발표|발송|배송|수령|유효|사용\s*기한|교환|전시|상영|운영\s*시간|환급|취소|휴무|점검|개인\s*정보|보유|이용\s*기간|게시\s*기간|구매|순회|개최|열립니다|축제/;
+/** 당첨 발표·안내 날짜는 마감일이 아니다: '12.31 – 1.3 (1.5 개별 DM 안내)', '~ 1.3 당첨자 발표 1.5' */
+const noNews = l => l.replace(/\s*[(（][^)）]*(안내|발표|DM|발송|공지|연락|지급)[^)）]*[)）]/g, ' ').replace(/당첨자?\s*발표.*/, '');
 /** 응모 마감일. 서로 다른 날짜가 섞여 있어 하나로 정할 수 없으면 null (지난 날짜가 섞여 있으면 옆 글이나 지난 회차의 날짜일 수 있다) → { day, line } */
 export function endOf(title, lines, today, hint = null) {
   const now = new Date(today + 'T03:00:00Z'), max = plus(today, 100), year = s => /20\d\d\s*[.\-\/년]|['’]\s?\d\d\s*[.\-\/년]|\d\d\.\d{1,2}\.\d{1,2}/.test(s);
   // 해가 적히지 않은 날짜는, 글에 요즘 날짜(연도 포함)가 있을 때만 올해 것으로 본다
   const recent = lines.some(l => [...l.matchAll(/(20\d\d)\s?[.\-\/년]\s?(\d{1,2})\s?[.\-\/월]\s?(\d{1,2})/g)].some(m => { const d = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; return d >= plus(today, -75) && d <= max; }));
-  const get = re => { const m = new Map(); for (const l of [title, ...lines]) { if (l.length > 300 || !re.test(l) || NOT_END.test(l.replace(/당첨자?\s*발표.*/, ''))) continue; const d = days(l.replace(/당첨자?\s*발표.*/, ''), now).at(-1); if (d && (year(l) || recent)) m.set(d, l.slice(0, 120)); } return m; };
+  const get = re => { const m = new Map(); for (const l of [title, ...lines]) { if (l.length > 300 || !re.test(l) || NOT_END.test(noNews(l))) continue; const d = days(noNews(l), now).at(-1); if (d && (year(l) || recent)) m.set(d, l.slice(0, 120)); } return m; };
   const strong = get(PERIOD), weak = get(UNTIL);
   for (const m of [strong, weak]) { const all = [...m.keys()], live = all.filter(d => d >= today); if (hint && m.has(hint) && hint >= today && hint <= max) return { day: hint, line: m.get(hint) }; if (live.length === 1 && all.length === 1) return live[0] <= max ? { day: live[0], line: m.get(live[0]) } : null; if (all.length) return null; }
   return null;
@@ -83,7 +85,7 @@ const WIN = /성인\s*인증|토토|카지노|바카라|먹튀|유흥|성형|시
 /** 게시판 글자에 붙은 꼬리표를 떼고 제목만 남긴다 */
 export function tidy(raw) {
   let s = clean(String(raw || '')).replace(/^\s*20\d\d\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일\s*(\([월화수목금토일]\))?\s+(?=.{8})/, '').replace(/[\p{Extended_Pictographic}\uFE0F\u200d★☆♥♡◆◇■□▶►▷●○※✔✓]/gu, ' ');
-  s = s.replace(/^\s*(공지\s*사항|공지|새\s?글|NEW|HOT|진행\s?중?|D-?\s?(\d+|DAY)|모집중|접수중|이벤트\s*(?=\[)|\d{1,5}(?=\s+\S))\s*[:|·\]\-]?\s+/i, '').replace(/\s*(등록일|작성일|작성자|게시일|조회\s*수?|기간|참여\s*기간|응모\s*기간|당첨자?\s*발표일?|첨부\s*파일|자세히\s*보기|바로\s*가기|더\s*보기)\s*[:：]?\s*(\d.*|~.*|:.*|)$/, '');
+  s = s.replace(/^\s*(공지\s*사항|공지|새\s?글|NEW|HOT|진행\s?중?|D-?\s?(\d+|DAY)|모집중|접수중|이벤트\s*(?=\[)|(?!20\d\d\s)\d{1,5}(?=\s+\S))\s*[:|·\]\-]?\s+/i, '').replace(/\s*(등록일|작성일|작성자|게시일|조회\s*수?|기간|참여\s*기간|응모\s*기간|당첨자?\s*발표일?|첨부\s*파일|자세히\s*보기|바로\s*가기|더\s*보기)\s*[:：]?\s*(\d.*|~.*|:.*|)$/, '');
   s = s.replace(/\s*[(\[]?\s*[~∼～]\s*\d{1,2}\s*[.\/월]\s*\d{1,2}\s*일?\s*(\([월화수목금토일]\))?\s*(까지)?\s*[)\]]?\s*$/, '').replace(/\s*(20\d\d[.\-\/]\s?\d{1,2}[.\-\/]\s?\d{1,2}\.?\s*([~∼-]\s*)?)+$/, '').replace(/\s+(새\s?글|N|NEW|HOT|진행\s?중)\s*$/i, '');
   s = s.replace(/\s+/g, ' ').trim(); if ((s.match(/\[/g) || []).length !== (s.match(/\]/g) || []).length) s = s.replace(/^\[\s*|\s*\]$/g, ''); if ((s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s = s.replace(/\s*\([^)]*$/, '');
   return s.trim();

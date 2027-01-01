@@ -61,7 +61,7 @@ export function readVideo(v) {
   const p = eventPart(v); if (!p) { out.fields.title = v.title; out.manual = true; out.notes.push({ level: 'warn', text: '영상 설명에 이벤트 기간이 적혀 있지 않아요. 영상을 보고 입력해 주세요.' }); return out; }
   // 해가 안 적힌 날짜는 영상을 올린 날을 기준으로 읽어 해를 붙여 둔다 ('12/31 ~ 1/13' → '2026.12.31 ~ 2027.01.13')
   const year = l => { if (!PERIOD.test(l) && !/발표/.test(l)) return l; const s = longYear(l), d = findDates(s, at); let i = 0; return s.replace(/(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?/g, m => { const x = d[i]; const n = m.match(/(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?$/); return x && n && +x.slice(5, 7) === +n[1] && +x.slice(8) === +n[2] ? (i++, x.replaceAll('-', '.')) : m; }); };
-  const lines = p.lines.map(year), closed = [v.title, p.title, p.lines[0] || ''].some(x => CLOSED.test(x)); if (closed) lines.push('이벤트가 종료되었습니다'); // 주최 측이 제목에 '(마감)'이라고 덧붙인 것
+  const lines = p.lines.map(l => PERIOD.test(l) ? l.replace(/\s*[(（][^)）]*(안내|발표|DM|발송|공지|연락|지급)[^)）]*[)）]/g, '') : l).map(year), closed = [v.title, p.title, p.lines[0] || ''].some(x => CLOSED.test(x)); if (closed) lines.push('이벤트가 종료되었습니다'); // 주최 측이 제목에 '(마감)'이라고 덧붙인 것
   out.fields.title = p.title; analyzeLines(out, lines.filter(l => l.length >= 4 && l.length <= 400), p.title, at);
   const has = new Set(out.conditions.map(c => c.name)); for (const [name, re] of [['팔로우', /구독(?!자\s*(여러분|님))/], ['댓글', /댓글/], ['설문', /구글\s?폼|네이버\s?폼|참여\s?폼|forms\.gle|docs\.google\.com\/forms|form\.naver/]]) { const l = !has.has(name) && lines.find(x => re.test(x)); if (l) out.conditions.push({ name, line: l.slice(0, 120) }); }
   if (v.channel) out.fields.host = v.channel.slice(0, 30); out.text_len = lines.join('\n').length;
