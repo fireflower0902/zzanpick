@@ -194,7 +194,7 @@ function prizePhrase(line) {
   if (!kw) return null;
   const i = line.indexOf(kw);
   // 키워드 앞뒤로 브랜드·금액이 붙은 구간(공백 포함 25자 안쪽)을 잘라낸다
-  const left = line.slice(Math.max(0, i - 14), i).split(/[:：\]\)\-,·|!]|\s{2,}|을|를|로|에게|께/).pop().replace(/^.*(경품|상품|혜택|선물)\s*/, '').replace(/^[\s※*·•▶►○●▷-]*(\d{1,2}[/.]\d{1,2}\s*)?((는|은|이|가|도)\s+)?/, '');
+  const left = line.slice(0, i).split(/[:：\]\)\-,·|!]|\s{2,}|을|를|로|에게|께/).pop().replace(/^.*(경품|상품|혜택|선물)\s*/, '').replace(/^[\s※*·•▶►○●▷-]*(\d{1,2}[/.]\d{1,2}\s*)?((는|은|이|가|도)\s+)?/, '').slice(-14);
   const right = line.slice(i + kw.length, i + kw.length + 14).split(/,(?!\d{3})|[(\[·|!]|\s(증정|지급|드|을|를|추첨|당첨|총|\d+\s*(명|분))|\s{2,}/)[0];
   const phrase = (left + kw + right).replace(/\s+/g, ' ').trim().replace(/(을|를|이|가|으로|로|과|와)$/, '');
   return phrase.length >= kw.length && phrase.length <= 30 ? phrase : kw;
