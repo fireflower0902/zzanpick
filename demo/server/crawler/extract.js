@@ -33,6 +33,7 @@ export async function extractEvent(rawUrl, now = new Date()) {
 
   // 유튜브: 공식 oEmbed로 제목·채널명만
   if (/(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(url.hostname)) {
+    if (process.env.YOUTUBE_API_KEY) { const { videoId, extractVideo } = await import('./youtube.js'); if (videoId(url.href)) try { return await extractVideo(url.href); } catch {} } // 공식 API 키가 있으면 영상 설명까지 읽는다
     try {
       const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url.href)}`,
         { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });

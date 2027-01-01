@@ -29,7 +29,7 @@ export function registerEvents({ route, need, str, currentUser, requireUser, tod
     return m;
   };
   // 단서를 어디서 얻었는지(카페, 앱 등)는 운영자만 본다. 출처 표시가 조건인 공개 목록만 앱에 알린다
-  const SELECT = `SELECT e.id, e.kind, CASE WHEN e.source = 'openlist' THEN e.source END source, e.title, e.host, e.benefit, e.method, e.deadline, e.announce_date, e.announce_url, e.winners, e.summary, e.link,
+  const SELECT = `SELECT e.id, e.kind, CASE WHEN e.source = 'openlist' THEN e.source END source, CASE WHEN e.source = 'youtube' THEN e.raw_title END video_title, e.title, e.host, e.benefit, e.method, e.deadline, e.announce_date, e.announce_url, e.winners, e.summary, e.link,
       e.conditions, e.review, e.hidden, e.pinned, e.auto, e.created_by, e.posted_at, e.reviewed_at, u.nickname AS reporter,
       ee.status AS my_status, ee.memo AS my_memo, ee.remind AS my_remind, ee.prize_name, ee.prize_value, ee.received, ee.claim_by, ee.use_by, ee.used, ee.updated_at AS my_updated,
       (SELECT COUNT(*) FROM event_entries x WHERE x.event_id = e.id AND x.status IN ('entered','won','lost')) AS entry_count,
