@@ -202,7 +202,7 @@ function prizePhrase(line) {
 
 /** 한 줄에서 날짜를 모두 찾아 YYYY-MM-DD 로. "2026.12.21 ~ 12.31", "12월 31일", "~12/31(수)" */
 export function findDates(line, now = new Date()) {
-  const found = [], dated = [], back = [], range = []; let end = 0;
+  const found = [], dated = [], back = [], range = []; let end = 0; line = line.replace(/\d{1,2}\s*[~\-–]\s*\d{1,2}\s*(?=등(?!록)|위(?!원)|강(?!남|원|서|동|북)|인(?![가-힣])|명|개(?!월)|편|회|화(?!요)|층|호(?![가-힣]))/g, s => ' '.repeat(s.length)); // '1-10등'은 날짜가 아니다
   const re = /(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})(?:\s*일)?/g;
   let lastYear = null;
   for (const m of line.matchAll(re)) {

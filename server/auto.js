@@ -8,7 +8,7 @@ import { likeness } from './events.js';
 const plus = (d, n) => new Date(Date.parse(d) + n * 86400_000).toISOString().slice(0, 10);
 export const setting = { get: k => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value ?? null, set: (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, String(v)) };
 export const autoOn = () => setting.get('auto_publish') !== '0';
-const PER_DAY = 40, PER_HOST = 3; // 하루에 올리는 수, 한 곳에서 하루에 올리는 수
+const PER_DAY = 80, PER_HOST = 3; // 하루에 올리는 수, 한 곳에서 하루에 올리는 수
 
 // ── 경품 ── 이름표에 있는 말만 경품으로 본다. 문장을 잘라 붙이지 않는다
 const BRAND = '스타벅스|투썸플레이스|투썸|이디야|메가\\s?MGC\\s?커피|메가\\s?커피|컴포즈\\s?커피|빽다방|폴\\s?바셋|배스킨라빈스|베스킨라빈스|던킨|파리바게[뜨트]|뚜레쥬르|성심당|BHC|BBQ|교촌|굽네|푸라닭|도미노|맥도날드|버거킹|롯데리아|맘스터치|배달의\\s?민족|배민|요기요|올리브영|다이소|CU|GS25|GS칼텍스|세븐일레븐|이마트24|이마트|홈플러스|신세계(?:백화점)?|롯데(?:백화점)?|현대백화점|교보문고|CGV|메가박스|롯데시네마|구글\\s?플레이|컬쳐랜드|편의점|백화점|주유|모바일|문화|도서|외식|온누리|농촌사랑';
@@ -18,13 +18,14 @@ const PRIZE = new RegExp(`(?:(${AMT})(?:의)?\\s*)?(?:(${BRAND})\\s*)?(?:(${AMT}
 const GIVE = /경품|증정|추첨|당첨|선물|드립니다|드려요|드리는|지급|시상|상품\s*[:：]|\d+\s*명/;
 const NOT_GIVE = /유효\s*기간|제세\s*공과금|수수료|관리\s*내역|구매|결제|환불|환전|분실|할인|판매|품절|교환\s*(방법|안내)|사용\s*(방법|안내)|주문|장바구니|잔액|사전\s*예약|출시|신메뉴|상위\s*\d|가장\s*많이/;
 /** '이벤트 경품: 갓 책갈피 (3명)'처럼 이름표와 사람 수(또는 금액)가 함께 적힌 줄은, 목록에 없는 물건이라도 적힌 그대로 경품으로 본다 */
-const TAG = /^[^가-힣a-z0-9]*(?:\d[.)]\s*)?(?:이벤트|참여|당첨|추첨|응모)?\s*(?:경품|선물|상품)\s*(?:안내|내용)?(?=\s|[:：|｜\-]|$)\s*[:：|｜\-]?\s*/i, MANY = /\s*[(（\[,|｜/·\-]?\s*(?:총|각|추첨)?\s*\d[\d,]*\s*(?:명|인(?![가-힣])|분(?!\s*(?:간|이내)))[^\n]*$/;
+const TAG = /^[^가-힣a-z0-9]*(?:\d[.)]\s*)?(?:이벤트|참여|당첨|추첨|응모)?\s*(?:경품|선물|상품)\s*(?:안내|내용)?\s*[①-⑩]?(?=\s|[:：|｜\-]|$)\s*[:：|｜\-]?\s*/i, MANY = /\s*[(（\[,|｜/·\-]?\s*(?:총|각|추첨)?\s*\d[\d,]*\s*(?:명|인(?![가-힣])|분(?!\s*(?:간|이내)))[^\n]*$/;
 const VAGUE = /소정|다양한|푸짐한|특별한|풍성한|기념품|경품|선물|상품|증정품|사은품|랜덤|등등|외|총|및|의|을|를/g;
 function tagged(lines) {
   for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].match(TAG); if (!t || lines[i].length > 120) continue; let v = lines[i].slice(t[0].length), line = lines[i]; if (!v && lines[i + 1]) { v = lines[i + 1].replace(/^[^가-힣a-z0-9「『‘“'"]+/i, ''); line = `${lines[i]} ${v}`; }
+    const t = lines[i].match(TAG); if (!t || lines[i].length > 120) continue; let v = lines[i].slice(t[0].length), line = lines[i]; if (!v && lines[i + 1]) { v = lines[i + 1].replace(/^[^가-힣a-z0-9「『‘“'"]+/i, ''); line = lines[i + 1]; }
     if (!v || v.length > 90 || NOT_GIVE.test(v) || /부담|기준이|\d\s*인\s*\d\s*실|씩\s*추첨|에게|분께/.test(v) || /발송|발표|제공|지급|드립|드려|해당|경우|까지|에게|분께|취소|등수|니다|추후|공지|예정|별도|부담|\d\s*등(?![가-힣])/.test(v.replace(MANY, '')) || !(MANY.test(v) || (/경품\s*(?:안내|내용)?\s*[:：|｜]/.test(t[0]) && v.length <= 45) || lines.slice(Math.max(0, i - 3), i + 4).some(l => /(?:당첨|추첨|선정)\s*(?:인원|자\s*수)?\s*[:：]\s*(?:총\s*)?\d+\s*명/.test(l)) || /\d\s*(?:만|천)?\s*원\s*(?:권|상당)/.test(v))) continue;
-    const name = v.replace(/\*{2,}/g, '').replace(/[\[\]]/g, ' ').replace(/^[^가-힣a-z0-9「『‘“'"《<(]+/i, '').replace(MANY, '').replace(/\s*[(（][^)）]*$/, '').replace(/\s*[,|｜:：*\-]+\s*$/, '').replace(/\s*총\s*\d[\d,]*\s*(?:장|개|잔|매)\s*!?$/, '').replace(/\s*(증정|선물)$/, '').replace(/\s+/g, ' ').trim();
+    const name = v.replace(/\*{2,}/g, '').replace(/[\[\]]/g, ' ').replace(/^[^가-힣a-z0-9「『‘“'"《<(]+/i, '').replace(MANY, '').replace(/^(?:(?:추첨|선착순|대상|최우수상?|우수상?|\d+등)\s*[|｜:：\-]?\s+|\d\s+(?=[가-힣]))/, '').replace(/\s*[(（][^)）]*$/, '').replace(/\s*[,|｜:：*\-]+\s*$/, '').replace(/\s*총\s*\d[\d,]*\s*(?:장|개|잔|매)\s*!?$/, '').replace(/\s*(증정|선물)$/, '').replace(/[\s—–×•·,]+$/, '').replace(/\s+/g, ' ').trim();
+    if (/^(추첨|선착순|대상|메가박스|CGV|롯데시네마|스타벅스|투썸플레이스|올리브영|배달의\s?민족|배민|네이버)$/i.test(name) || /(시|달성)\s*[:：]/.test(name)) continue;
     if (name.length >= 2 && name.length <= 40 && name.replace(VAGUE, '').replace(/[^가-힣a-z]/gi, '').length >= 2) return { name, line: line.slice(0, 120) };
   }
   return null;
@@ -36,10 +37,10 @@ export function prizeOf(title, lines) {
     if (/^(도서|커피|치킨|피자|우산|인형|달력|굿즈|케이크)$/.test(noun) && !brand && !amt && !new RegExp(`${noun}[^가-힣]{0,3}(쿠폰|증정|지급|선물|\\d+\\s*(명|잔|개|마리|판|세트)|을|를|추첨)`).test(s)) return null; // 흔한 낱말은 준다는 말이 바로 붙어 있을 때만
     const neat = x => x.replace(/\s+/g, ' ').trim(); return [brand && neat(brand), neat(noun), amt && neat(amt).replace(/\s?상당$/, '')].filter(Boolean).join(' ').slice(0, 40);
   };
-  if (GIVE.test(title) || /이벤트|퀴즈|설문/.test(title)) { const n = !/할인|판매/.test(title) && pick(title); if (n) return { name: n, line: title }; }
-  let best = null; for (const l of lines) { if (l.length > 240 || !GIVE.test(l) || NOT_GIVE.test(l) || BANNER.test(l)) continue; const n = pick(l); if (n && (!best || (/원|만/.test(n) && !/원|만/.test(best.name)))) best = { name: n, line: l.slice(0, 120) }; if (best && /원/.test(best.name)) break; }
-  const t = tagged(lines); // '교환권'보다 '쿠팡이츠 1만원 쿠팡캐시 교환권'이 낫다: 같은 줄에서 나온 이름이면 적힌 그대로를 쓴다
-  return t && best && !/원/.test(best.name) && t.line.includes(best.name.split(' ').at(-1)) && t.name.length > best.name.length ? t : best || t;
+  let best = null; if (GIVE.test(title) || /이벤트|퀴즈|설문/.test(title)) { const n = !/할인|판매/.test(title) && pick(title); if (n && /원/.test(n)) return { name: n, line: title }; best = n ? { name: n, line: title } : null; }
+  if (!best) for (const l of lines) { if (l.length > 240 || !GIVE.test(l) || NOT_GIVE.test(l) || BANNER.test(l)) continue; const n = pick(l); if (n && (!best || (/원|만/.test(n) && !/원|만/.test(best.name)))) best = { name: n, line: l.slice(0, 120) }; if (best && /원/.test(best.name)) break; }
+  const t = tagged(lines); // '기프티콘'보다 이름표에 적힌 '쿠팡이츠 1만원 쿠팡캐시 교환권'이 낫다
+  return t && best && !/원/.test(best.name) ? t : best || t;
 }
 
 // ── 마감일 ──
@@ -110,7 +111,7 @@ const FOOTER = /(상거래|거래|상품\s*판매|통신판매)[^.]{0,60}(책임
 /** 경품 줄부터 이어지는 줄에 적힌 사람 수를 더한다: '치킨 (20명)' 다음 줄 '커피 (30명)' → 50 */
 export function peopleOf(line, lines) {
   let i = lines.findIndex(l => l.length >= 6 && (l.startsWith(line) || line.endsWith(l))), sum = 0; if (i < 0) return null;
-  for (; i < lines.length; i++) { const m = [...lines[i].matchAll(/(\d[\d,]*)\s*(?:명|분)(?!\s*(?:간|이내))/g)]; if (m.length !== 1 || !/(?:명|분)\s*(?:추첨)?\s*[)）\]]?\s*$/.test(lines[i])) break; sum += +m[0][1].replace(/,/g, ''); }
+  for (; i < lines.length; i++) { const m = [...lines[i].matchAll(/(\d[\d,]*)\s*(?:명|인(?=\s*[)）\]])|분)(?!\s*(?:간|이내))/g)]; if (m.length !== 1 || !/(?:명|인|분)\s*(?:추첨)?\s*[)）\]]?\s*$/.test(lines[i])) break; sum += +m[0][1].replace(/,/g, ''); }
   return sum || null;
 }
 /** 이름이 비슷하면 같은 이벤트로 본다. 유튜브는 '○○ 유튜브 댓글 이벤트'처럼 이름이 다 비슷해서 채널과 마감일로 가른다 */
@@ -124,7 +125,7 @@ export function judge(e, r, today) {
     title = whole.length > 70 ? headOf(whole) : whole, all = `${title}\n${page}`;
   if (/\.(ac|hs|ms|es|sc)\.kr$|\.edu$/.test(host)) return no('학교 안 이벤트');
   if (NEWS.test(text.replace(NOTICE, ' ')) || /news(?!room)|ilbo|times|(?<!ex)press|journal|paper/i.test(host)) return no('뉴스 기사'); if (new Set(text.match(GAME) || []).size >= 2) return no('게임 안 이벤트'); if (COPIED.test(text) || /\/articles?\/\d/.test(new URL(r.final_url).pathname)) return no('다른 곳의 소식을 옮긴 글'); if (ADBOARD.test(text) || TELLER.test(page) || TELLER.test(e.host || '') || TELLER.test(r.fields.host || '')) return no('주최 측 주소가 아님'); if (byOther(lines, `${page} ${r.fields.host || ''} ${e.spot_name || ''} ${host}`)) return no('주최 측 글인지 분명하지 않음');
-  if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title)) return no('응모형이 아님');
+  if (WIN.test(all)) return no('올리지 않는 업종'); if (MONEY.test(all)) return no('금융 상품'); if (OTHER.test(title) && !(e.source === 'youtube' && !/종료|마감된|결과|당첨자|모집|선발|채용|서포터즈|기자단|체험단|할인|특가|판매/.test(title) && /(댓글|퀴즈|시청|구독|출시)[^\n]{0,12}(이벤트|event)|이벤트[^\n]{0,4}(참여|응모)\s*방법/i.test(text))) return no('응모형이 아님'); if (!/추첨/.test(text) && lines.some(l => l.length <= 200 && /(\d\s*(등|위)|순위|랭킹|상위\s*\d+\s*(명|위|등|%)?)\s*(안|권|이내)?에\s*(들|드)/.test(l))) return no('추첨이 아니라 순위로 줌');
   if (/수료|수강|교육\s*이수/.test(title)) return no('강의를 들어야 하는 이벤트');
   if (title.length < 8 || title.length > 70 || plainTitle(title).length < 4) return no('제목이 분명하지 않음'); if (/(대상|최우수상?|우수상|장려상|총?\s*상금)\s*\d[\d,]*\s*(만|천|백|원)/.test(title)) return no('공모전');
   if (!/이벤트|퀴즈|경품|추첨|응모|기프티콘|기프트콘|증정|만족도|설문|소문내기|인증샷|룰렛|챌린지|투표|댓글/.test(title)) return no('응모형이 아님');
@@ -140,7 +141,8 @@ export function judge(e, r, today) {
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
   if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음'); if (!fullDate(d.line) && staleYears(d.day, postedOn(lines, title))) return no('올린 지 오래된 글');
   const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : (r.candidates?.winners || []).length ? null : peopleOf(p.line, body), ann = r.fields.announce_date;
-  return { ok: true, why: null, f: { title, host: hostOf(e.host || r.fields.host, page, e.spot_name), benefit: p.name, deadline: d.day, winners: w, announce_date: ann && ann >= d.day && ann <= plus(d.day, 90) ? ann : null, method: r.fields.method || (/추첨/.test(text) ? '추첨' : '기타'), conditions: (r.conditions || []).map(c => c.name).join(',') || null }, proof: { 경품: clean(p.line).slice(0, 120), 마감: clean(d.line).slice(0, 120) } };
+  const own1 = [...p.line.matchAll(/(\d[\d,]*)\s*(?:명|인(?=\s*[)）\]])|분(?!\s*(?:간|이내)))/g)].map(m => +m[1].replace(/,/g, '')), more = w && own1.length === 1 && own1[0] < w ? ' 외' : ''; // 경품이 여럿인데 첫 경품에 모든 당첨자가 붙어 보이지 않게
+  return { ok: true, why: null, f: { title, host: hostOf(e.host || r.fields.host, page, e.spot_name), benefit: p.name + more, deadline: d.day, winners: w, announce_date: ann && ann >= d.day && ann <= plus(d.day, 90) ? ann : null, method: r.fields.method || (/추첨/.test(text) ? '추첨' : '기타'), conditions: (r.conditions || []).map(c => c.name).join(',') || null }, proof: { 경품: clean(p.line).slice(0, 120), 마감: clean(d.line).slice(0, 120) } };
 }
 
 /** 확인 대기를 사람이 볼 순서로 나눈다. good: 한두 칸만 채우면 올릴 만함, check: 조건을 읽어 봐야 함, skip: 올릴 것이 아닐 때가 많음 */

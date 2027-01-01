@@ -123,14 +123,16 @@ export async function mapTool(f = { ch: '', st: 'board', q: '', page: 0 }) {
 // 유튜브 채널: 이벤트를 자주 여는 채널의 새 영상을 공식 API로 확인한다
 export async function ytTool() {
   const y = await api('/admin/youtube');
-  tool('youtube', `<p class="dim">이벤트를 자주 여는 채널의 새 영상을 여섯 시간마다 확인해요. 영상 설명에 경품과 기간이 적혀 있으면 저절로 살펴보고, 기준에 맞는 것만 올려요. 커뮤니티 글은 유튜브가 공식으로 제공하지 않아 읽지 않아요.</p>
+  tool('youtube', `<p class="dim">이벤트를 자주 여는 채널의 새 영상을 여섯 시간마다(가끔 여는 곳은 열두 시간마다) 확인해요. 영상 설명에 경품과 기간이 적혀 있으면 저절로 살펴보고, 기준에 맞는 것만 올려요. 하루 한 번 새 채널도 찾아, 공공기관과 회사 공식 채널은 저절로 더하고 나머지는 아래에 모아 둬요. 커뮤니티 글은 유튜브가 공식으로 제공하지 않아 읽지 않아요.</p>
     ${y.ready ? '' : '<p class="note error">.env에 YOUTUBE_API_KEY가 없어요. 키를 넣고 서버를 다시 켜 주세요.</p>'}${y.resting ? '<p class="note error">유튜브가 요청을 거절해 여섯 시간 쉬고 있어요.</p>' : ''}
-    <dl class="nums"><div><dt>확인하는 채널</dt><dd>${big(y.channels)}</dd></div><div><dt>오늘 쓴 점수</dt><dd>${big(y.spent)} / ${big(y.per_day)}</dd></div></dl>
+    <dl class="nums"><div><dt>확인하는 채널</dt><dd>${big(y.channels)}</dd></div><div><dt>오늘 쓴 점수</dt><dd>${big(y.spent)} / ${big(y.per_day)}</dd></div><div><dt>이번 주 저절로 더한 채널</dt><dd>${big(y.auto_week)}</dd></div></dl>
     <form class="row" id="yt-f"><input name="url" placeholder="채널 주소 (https://www.youtube.com/@이름)" aria-label="채널 주소" required><button class="btn act">채널 더하기</button><button class="btn ghost" type="button" id="yt-go">지금 확인</button></form>
+    ${y.found.length ? `<h2>새로 찾은 채널 ${big(y.found.length)}</h2><p class="dim">이벤트를 연 적이 있지만 공식 채널인지 분명하지 않아요. 믿을 만하면 더해 주세요.</p><ul>${y.found.map(c => `<li><div><a href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a> <span class="dim">구독자 ${big(c.subs)}명</span><br><a class="dim" href="https://www.youtube.com/watch?v=${esc(c.video)}" target="_blank" rel="noopener">${esc(c.sample)}</a></div><div class="actions"><button class="btn act sm" data-yf="${esc(c.id)}" data-yes="1">더하기</button><button class="btn ghost sm" data-yf="${esc(c.id)}" data-yes="0">빼기</button></div></li>`).join('')}</ul><h2>확인하는 채널</h2>` : ''}
     <ul>${y.items.map(c => `<li class="${c.last_error ? 'bad' : ''}"><div><a href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener"><b>${esc(c.name || c.id)}</b></a> <span class="dim">${c.active ? (c.last_checked ? `${ago(c.last_checked)} 확인` : '아직 확인 전') : '멈춤'} · 찾은 이벤트 ${c.added}건${c.last_error ? ` · ${esc(c.last_error)}` : ''}</span></div><div class="actions"><button class="btn ghost sm" data-yt="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? '멈추기' : '다시 확인'}</button></div></li>`).join('') || '<li class="dim">등록한 채널이 없어요</li>'}</ul>
     <p class="dim"><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube 서비스 약관</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a></p>`);
   $('#yt-f').onsubmit = act(async e => { e.preventDefault(); const r = await api('/admin/youtube', { body: { url: e.target.url.value } }); toast(`${r.name} 채널을 더했어요`); ytTool(); });
   $('#yt-go').onclick = act(async e => { e.target.disabled = true; e.target.textContent = '확인하는 중…'; try { const r = await api('/admin/youtube/check', { body: {} }); toast(`${r.looked}개 채널을 보고 ${r.added}건을 찾았어요`); } finally { hook.counts(); ytTool(); } });
+  document.querySelectorAll('[data-yf]').forEach(b => b.onclick = act(async () => { const r = await api(`/admin/youtube/found/${b.dataset.yf}`, { body: { yes: +b.dataset.yes } }); toast(+b.dataset.yes ? `${r.name} 채널을 더했어요` : '뺐어요'); b.closest('li').remove(); }));
   document.querySelectorAll('[data-yt]').forEach(b => b.onclick = act(async () => { await api(`/admin/youtube/${b.dataset.yt}`, { body: { active: +b.dataset.on } }); ytTool(); }));
 }
 // 자동 게시: 켜고 끄기, 올린 근거, 올리지 않은 까닭
