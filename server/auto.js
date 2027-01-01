@@ -105,6 +105,12 @@ const headOf = t => t.match(/^.{5,60}?(이벤트|퀴즈|만족도\s*조사|설�
 const byOther = (lines, site) => { const flat = s => s.toLowerCase().replace(/\(주\)|㈜|주식회사|[^0-9a-z가-힣]/g, ''); for (const l of lines) { const m = l.length <= 60 && l.match(/^\W{0,3}주최(?:사|자|기관)?\s*[:：]\s*([^,/·|(]{2,25})/); if (m && flat(m[1]).length >= 2 && !flat(site).includes(flat(m[1]))) return true; } return false; };
 /** 쇼핑몰 바닥글의 책임 안내('상거래의 책임은 구매자와 판매자에게 있습니다'): 이벤트의 구매 조건이 아니다 */
 const FOOTER = /(상거래|거래|상품\s*판매|통신판매)[^.]{0,60}(책임|당사자|중개)/;
+/** 경품 줄부터 이어지는 줄에 적힌 사람 수를 더한다: '치킨 (20명)' 다음 줄 '커피 (30명)' → 50 */
+export function peopleOf(line, lines) {
+  let i = lines.findIndex(l => l.length >= 6 && (l.startsWith(line) || line.endsWith(l))), sum = 0; if (i < 0) return null;
+  for (; i < lines.length; i++) { const m = [...lines[i].matchAll(/(\d[\d,]*)\s*(?:명|분)(?!\s*(?:간|이내))/g)]; if (m.length !== 1 || !/(?:명|분)\s*(?:추첨)?\s*[)）\]]?\s*$/.test(lines[i])) break; sum += +m[0][1].replace(/,/g, ''); }
+  return sum || null;
+}
 /** 이름이 비슷하면 같은 이벤트로 본다. 유튜브는 '○○ 유튜브 댓글 이벤트'처럼 이름이 다 비슷해서 채널과 마감일로 가른다 */
 const PLAIN = /유튜브 (댓글 )?이벤트$/;
 export const sameEvent = (a, b) => a.source === 'youtube' && b.source === 'youtube' ? a.host === b.host && a.deadline === b.deadline : !(PLAIN.test(a.title) || PLAIN.test(b.title)) && likeness(a.title, b.title) >= (a.deadline === b.deadline ? .5 : .7);
@@ -131,7 +137,7 @@ export function judge(e, r, today) {
   if (/(실린|실리신|게재된|게재되신|소개된|채택된|채택되신)\s*(시민|독자|분|고객|회원|사연|후기|글)/.test(p.line)) return no('경품은 글이 실린 사람에게만 줌'); // 설문·퀴즈에 참여만 하면 주는 것처럼 보이지 않게
   const d = endOf(title, body, today, e.source === 'openlist' ? e.deadline : null); if (!d) return no('마감일이 분명하지 않음');
   if (d.day < today) return no('마감이 지남'); if (yearsOld(body, d.day)) return no('적힌 요일이 올해와 맞지 않음'); if (!fullDate(d.line) && staleYears(d.day, postedOn(lines, title))) return no('올린 지 오래된 글');
-  const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : null, ann = r.fields.announce_date;
+  const total = (r.candidates?.winners || []).filter(c => c.total), w = total.length === 1 ? total[0].value : (r.candidates?.winners || []).length === 1 ? r.candidates.winners[0].value : (r.candidates?.winners || []).length ? null : peopleOf(p.line, body), ann = r.fields.announce_date;
   return { ok: true, why: null, f: { title, host: hostOf(e.host || r.fields.host, page, e.spot_name), benefit: p.name, deadline: d.day, winners: w, announce_date: ann && ann >= d.day && ann <= plus(d.day, 90) ? ann : null, method: r.fields.method || (/추첨/.test(text) ? '추첨' : '기타'), conditions: (r.conditions || []).map(c => c.name).join(',') || null }, proof: { 경품: clean(p.line).slice(0, 120), 마감: clean(d.line).slice(0, 120) } };
 }
 

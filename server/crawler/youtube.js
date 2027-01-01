@@ -39,7 +39,7 @@ const PERIOD = /(이벤트|참여|응모|접수|진행)?\s*(기간|일정|마감
 /** 채널 이름을 부르기 좋게 줄인다: '외교부 Ministry of Foreign Affairs, Korea' → '외교부' */
 export const shortName = raw => { const ko = s => (s.match(/[가-힣]/g) || []).length >= 2, whole = raw.replace(/\s*(공식)?\s*(유튜브|YouTube)?\s*(공식)?\s*(채널)?$/i, '').trim() || raw, s = whole.split(/\s*[|┃│ㅣ_,(（·]\s*|\s+-\s+/).find(ko) || whole, t = s.replace(/\s+[A-Za-z][A-Za-z\s'&.\-]{3,}$/, '').trim(); return ko(t) ? t : s; };
 /** 이벤트 이름 다듬기: 짝이 안 맞는 괄호, 겹친 낱말, 전체를 감싼 괄호 */
-const neat = s => { s = s.replace(/[(\[]\s*(댓글\s*참고|진행\s*중)\s*[)\]]/g, ' ').replace(/([\[(【])\s+/g, '$1').replace(/\s+([\])】])/g, '$1').replace(/\[(이벤트)\s*있음!?\]/, '[$1]').replace(/^이벤트\s*\]\s*/, '[이벤트] ').replace(/(이벤트)(\s*이벤트)+/g, '$1'); for (const [a, b] of ['[]', '()', '【】']) { const n = s.split(a).length - s.split(b).length; if (n > 0) s = s.replace(new RegExp(`\\${a}(?=[^\\${b}]*$)`), ' '); if (n < 0) s = s.replace(new RegExp(`^([^\\${a}]*)\\${b}`), '$1 '); } return s.replace(/\*{2,}/g, '').replace(/^\[([^\[\]]+)\]([!.\s]*)$/, '$1$2').replace(/\s+/g, ' ').trim(); };
+const neat = s => { s = s.replace(/[(\[]\s*(댓글\s*참고|진행\s*중)\s*[)\]]/g, ' ').replace(/([\[(【])\s+/g, '$1').replace(/\s+([\])】])/g, '$1').replace(/[(\[](이벤트)\s*있음!?[)\]]/, '[$1]').replace(/^이벤트\s*\]\s*/, '[이벤트] ').replace(/(이벤트)(\s*이벤트)+/g, '$1'); for (const [a, b] of ['[]', '()', '【】']) { const n = s.split(a).length - s.split(b).length; if (n > 0) s = s.replace(new RegExp(`\\${a}(?=[^\\${b}]*$)`), ' '); if (n < 0) s = s.replace(new RegExp(`^([^\\${a}]*)\\${b}`), '$1 '); } return s.replace(/\*{2,}/g, '').replace(/^\[([^\[\]]+)\]([!.\s]*)$/, '$1$2').replace(/\s+/g, ' ').trim(); };
 /**
  * 설명에서 이벤트를 적은 부분만 남긴다. 영상 소개가 앞에 길게 붙고 그 아래에 이벤트가 적히는 일이 많다
  * → { title: 이벤트 이름, lines } 또는 null
